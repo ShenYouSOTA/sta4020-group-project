@@ -28,6 +28,17 @@ The main forecast applies month-end vendor blacklist and untradable flags; pass 
 
 For delayed execution, pass `--weights-only` and evaluate the targets with Part 4's `--next-month-close`. Weight dates identify the decision month. Part 4 records the execution dates.
 
+## MVO turnover experiment
+
+Use `sta4020-run-final --tag final-mvo-turnover --mvo-turnover-penalty 0.001`
+in the locked risk and final environment. The combined run feeds the actual
+positions and cash from Part 4 back into the next month's Part 3 decision.
+The penalty is `c × sum(abs(target_stock_weight - reference_stock_weight))`.
+Reference weights are marked at the decision close and expressed as fractions
+of total NAV, including cash. An ineligible holding has a zero target and
+contributes a constant to the loss. Target weights sum to one and observe
+the same eligibility rules and cap as the baseline.
+
 ## Outputs
 
 | File | Columns | Consumer |

@@ -12,6 +12,7 @@
 #let perf = model-row(mvo)
 #let ew = model-row(benchmark)
 #let compare = records("versus_benchmark")
+#let mvo-test = find(compare, "", mvo)
 #let gap = find(records("return_attribution"), "model", mvo)
 
 #small[STA4020 · FINAL PROJECT · FALL 2026]
@@ -172,15 +173,24 @@ All main portfolio comparisons use the same roster and calendar.
 
 #pagebreak()
 #slide-title[Net performance across the five portfolios]
-#grid(columns: (1fr, 1.14fr), gutter: 30pt, align: horizon,
-  text(19pt, grid-table(("Strategy", "CAGR", "Vol.", "Sharpe", "Max DD"),
-    (2.15fr, 1fr, .95fr, 1.1fr, 1.05fr), performance-rows)),
+#let slide-tail-headers = if tail-metrics { ("ES 95%", "Worst loss") } else { () }
+#let slide-widths = (1.8fr, .92fr, .8fr, 1.05fr, 1.05fr, ..tail-widths)
+#grid(columns: (1.08fr, 1fr), gutter: 30pt, align: horizon,
+  text(if tail-metrics { 15pt } else { 19pt },
+    grid-table(("Strategy", "CAGR", "Vol.", "Sharpe", "Max DD", ..slide-tail-headers),
+      slide-widths, performance-rows)),
   image(final-dir + "figures/wealth.png", width: 100%),
 )
 #v(18pt)
-#small[CAGR and wealth include 10 bp per side. Volatility, Sharpe and maximum drawdown are from monthly net returns.]
+#small[Monthly returns include 10 bp per side.
+  #if tail-metrics [Historical ES averages losses over the worst 5% of months.]]
 #v(13pt)
-The Memmel Sharpe test against 1/N gave $p = #score(find(compare, "", mvo).at("p-value"))$.
+#if mvo-test.keys().contains("Sharpe 95% CI low (6m)") [
+  MVO's annualized Sharpe gap against 1/N was #score(mvo-test.at("Sharpe difference")).
+  The paired six-month block bootstrap 95% interval was #sharpe-ci(mvo-test, 6).
+] else [
+  The Memmel Sharpe test against 1/N gave $p = #score(mvo-test.at("p-value"))$.
+]
 The annual arithmetic active return interval was #pp(gap.annual_net_gap_ci_low)
 to #pp(gap.annual_net_gap_ci_high) using a paired block bootstrap.
 

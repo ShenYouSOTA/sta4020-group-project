@@ -19,12 +19,15 @@ import pandas as pd
 
 from ..part1 import forecasts as return_forecasts
 from ..part2 import risk
-from ..part4 import cli
+from ..part4 import cli, report as evaluation_report
+from ..part4.backtest import run_close_backtest
 from ..part4.diagnostics import (
     MVO, final_attribution, high_coverage_portfolios, prediction_comparison, risk_comparison, table,
 )
 from ..shared.config import FinalExperimentConfig
-from ..shared.contracts import Paths, read_covariance_panel, read_weights, read_wide, target_dates
+from ..shared.contracts import (
+    Paths, read_covariance_panel, read_weights, read_wide, target_dates, weights_to_wide,
+)
 from ..shared.execution_calendar import load_close_execution
 from ..shared.market_data import monthly_panel, monthly_risk_free
 from ..shared.tradability import load_eligibility
@@ -102,7 +105,12 @@ def run_final(
     descriptors_path: Path | None,
     *,
     config: FinalExperimentConfig | None = None,
+    mvo_turnover_penalty: float | None = None,
 ) -> None:
+    if mvo_turnover_penalty is not None and (
+        not np.isfinite(mvo_turnover_penalty) or mvo_turnover_penalty < 0
+    ):
+        raise ValueError("MVO turnover penalty must be finite and nonnegative")
     cfg = config or FinalExperimentConfig()
     data = root / "data"
     forecast_dir = root / "artifacts/part1" / tag
@@ -248,6 +256,80 @@ def run_final(
         "final", chosen, broad, final=True,
         reuse_weights=forecast_weights[selected], copy_to_final_dir=True,
     )
+    turnover_experiment = None
+    if mvo_turnover_penalty is not None:
+        forecast = read_wide(chosen)
+        reference_targets = weights_to_wide(read_weights(weights))[MVO].reindex(columns=assets)
+        rf = monthly_risk_free(data / "risk_free.csv", targets.values)
+        coefficients = list(dict.fromkeys((0.0, mvo_turnover_penalty)))
+        summaries, ledgers, targets_by_model, net_returns = [], [], [], {}
+        for coefficient in coefficients:
+            model = MVO if coefficient == 0 else f"MVO with turnover penalty ({coefficient:.16g})"
+            stock_records, decision_records = [], []
+
+            def choose(origin, stock, cash):
+                eligible = shared_eligibility.loc[origin, assets]
+                active = eligible.index[eligible].tolist()
+                sigma = part3.covariance_at(
+                    covariance_cache[broad], origin, active, panel_assets=assets,
+                )
+                target = part3.optimize_portfolio(
+                    forecast.loc[origin, active], sigma, "Mean-Variance",
+                    risk_aversion=cfg.part3.risk_aversion, max_weight=cfg.part3.max_weight,
+                    turnover_penalty=coefficient, previous_weights=stock.loc[active].to_numpy(),
+                )
+                target = pd.Series(target, index=active).reindex(assets, fill_value=0.0)
+                if coefficient == 0 and not np.allclose(
+                    target, reference_targets.loc[origin], rtol=0, atol=1e-12,
+                ):
+                    raise ValueError(f"{origin.date()}: zero-penalty targets differ from the baseline MVO")
+                if target.max() > cfg.part3.max_weight + 1e-9:
+                    raise ValueError(f"{origin.date()}: target exceeds the MVO weight cap")
+                stock_records.append(pd.DataFrame({
+                    "Date": origin, "Asset": assets, "Weight": target.to_numpy(),
+                    "Reference_Weight": stock.to_numpy(),
+                }))
+                decision_records.append({
+                    "reference_cash_weight": cash,
+                    "planned_turnover": float((target - stock).abs().sum()),
+                })
+                return target
+
+            result = run_close_backtest(choose, close_execution, name=model, cost_bps=cfg.part4.cost_bps)
+            net_returns[model] = result.returns
+            decisions = pd.DataFrame(decision_records, index=close_execution.dates.index)
+            fields = {"Model": model, "turnover_penalty": coefficient}
+            summaries.append({**fields, **result.metrics(risk_free=rf),
+                              "average_planned_turnover": decisions["planned_turnover"].mean()})
+            ledgers.append(result.execution.join(decisions).assign(**fields))
+            filled = result.weights.rename_axis(index="Date", columns="Asset").stack().rename("Executed_Weight")
+            targets_by_model.append(pd.concat(stock_records).join(filled, on=["Date", "Asset"]).assign(**fields))
+
+        turnover_dir = experiments / "mvo-turnover"
+        turnover_dir.mkdir()
+        pd.DataFrame(summaries).to_csv(turnover_dir / "performance_summary.csv", index=False)
+        pd.concat(ledgers).to_csv(turnover_dir / "execution.csv", index_label="Date")
+        pd.concat(targets_by_model).to_csv(turnover_dir / "portfolio_weights.csv", index=False)
+        benchmark = table(report, "oos_returns")[cli.BENCHMARK]
+        benchmark.index = pd.to_datetime(benchmark.index)
+        comparisons = [
+            {"Model": model, "Benchmark": cli.BENCHMARK,
+             **evaluation_report.sharpe_comparison(returns, benchmark, risk_free=rf)}
+            for model, returns in net_returns.items()
+        ]
+        comparisons.extend(
+            {"Model": model, "Benchmark": MVO,
+             **evaluation_report.sharpe_comparison(returns, net_returns[MVO], risk_free=rf)}
+            for model, returns in net_returns.items() if model != MVO
+        )
+        pd.DataFrame(comparisons).to_csv(turnover_dir / "sharpe_comparison.csv", index=False)
+        turnover_experiment = {
+            "coefficients": coefficients,
+            "reference": "Stock weights after the prior actual fills, marked to the current decision month's final close, including cash in NAV; cash at inception.",
+            "penalty": "Coefficient times the sum of absolute stock weight changes, including purchases from cash. Ineligible holdings are fixed at zero in the target and contribute a constant to the objective.",
+            "cost_bps_per_side": cfg.part4.cost_bps,
+            "output": "experiments/mvo-turnover",
+        }
     variants = []
     for aversion in cfg.part3.sensitivity_aversions:
         for prior in cfg.part3.sensitivity_priors:
@@ -305,11 +387,14 @@ def run_final(
         "reproduce": shlex.join([
             "uv", "run", "--locked", "--extra", "risk", "--extra", "final", "sta4020-run-final",
             "--tag", tag + "-replay", *recorded_descriptor_args(descriptors_path),
+            *([] if mvo_turnover_penalty is None else ["--mvo-turnover-penalty", str(mvo_turnover_penalty)]),
         ]),
         "command_note": "Run subcommands in the locked risk and final uv environment from the repository root.",
         "commands": [shlex.join(relative(arg) if arg.startswith(str(root) + "/") else arg
                                 for arg in command) for command in commands],
     }
+    if turnover_experiment is not None:
+        manifest["mvo_turnover_experiment"] = turnover_experiment
     (report / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Final evaluation and diagnostics: {report}", flush=True)
 
@@ -319,12 +404,18 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag", default="final", help="new output directory name, separate from interim runs")
     parser.add_argument("--descriptors", type=Path, help="optional extracted descriptor pickle")
+    parser.add_argument("--mvo-turnover-penalty", type=float,
+                        help="compare a nonnegative MVO stock turnover coefficient with zero")
     args = parser.parse_args(argv)
     if not args.tag.startswith("final") or not args.tag.replace("-", "").isalnum():
         parser.error("tag must start with 'final' and contain only letters, digits and hyphens")
     if args.descriptors is not None:
         args.descriptors = args.descriptors.resolve()
-    run_final(paths.root, paths, args.tag, args.descriptors)
+    if args.mvo_turnover_penalty is not None and (
+        not np.isfinite(args.mvo_turnover_penalty) or args.mvo_turnover_penalty < 0
+    ):
+        parser.error("--mvo-turnover-penalty must be finite and nonnegative")
+    run_final(paths.root, paths, args.tag, args.descriptors, mvo_turnover_penalty=args.mvo_turnover_penalty)
     return 0
 
 

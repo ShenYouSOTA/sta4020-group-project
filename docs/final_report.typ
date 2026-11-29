@@ -13,6 +13,7 @@
 #let ew = model-row(benchmark)
 #let against = records("versus_benchmark")
 #let mvo-test = find(against, "", mvo)
+#let bootstrap = mvo-test.keys().contains("Sharpe 95% CI low (6m)")
 #let headline-gap = stat(perf, "Annualized return") - stat(ew, "Annualized return")
 
 #label[STA4020 · STATISTICAL MODELING IN FINANCIAL MARKETS · FALL 2026]
@@ -26,17 +27,27 @@ Mean–variance optimization achieved a net compound annual return of
 *#pct(perf.at("Annualized return"))*, with a Sharpe ratio of *#score(perf.at("Sharpe ratio"))*.
 The eligible 1/N benchmark earned #pct(ew.at("Annualized return")) with a Sharpe
 ratio of #score(ew.at("Sharpe ratio")). The #pp(headline-gap) compound return
-advantage came with higher volatility. The paired Sharpe test gave
-$p = #score(mvo-test.at("p-value"))$, and the block-bootstrap interval for net
-active returns spans zero. The backtest supports a return-ranking signal with
-limited evidence of a persistent portfolio performance advantage.
+advantage came with higher volatility.
+#if bootstrap [
+  The annualized Sharpe gap was #score(mvo-test.at("Sharpe difference"))
+  with a paired six-month block bootstrap 95% interval of #sharpe-ci(mvo-test, 6).
+] else [
+  The Memmel Sharpe test gave $p = #score(mvo-test.at("p-value"))$.
+]
+The block bootstrap interval for net active returns spans zero. The backtest supports
+a return-ranking signal with limited evidence of a persistent portfolio performance advantage.
 
 #v(8pt)
-#grid-table(("Strategy", "Net ann. return", "Ann. volatility", "Sharpe", "Max drawdown"),
-  (2.2fr, 1fr, 1fr, .8fr, 1fr), performance-rows)
+#grid-table(performance-headers, performance-widths, performance-rows)
 #note[All metrics use the same #manifest.months monthly outcomes and #manifest.assets
 stock identifiers. Net returns include 10 bp per side. Sharpe ratios use
-monthly compounded risk-free returns. Drawdowns use cumulative net wealth.]
+monthly compounded risk-free returns. Maximum drawdown uses cumulative net wealth.
+#if tail-metrics [
+  Historical ES averages losses over the worst 5% of net monthly returns,
+  with fractional weight at the cutoff. At #manifest.months months, the tail
+  covers #num(float(manifest.months) * .05) months of probability mass.
+  #link("https://arxiv.org/abs/cond-mat/0104295")[Acerbi and Tasche (2002)].
+]]
 
 == Study design
 
@@ -242,17 +253,52 @@ data are the monthly net returns in the final output.]
 #let sig = models.slice(0, 5).map(model => {
   let row = find(against, "", model)
   let gap = find(gaps, "model", model)
-  (names.at(model), pp(row.at("Excess annualized return")), score(row.at("p-value")),
+  let sharpe = if bootstrap {
+    (score(row.at("Sharpe difference")), sharpe-ci(row, 6))
+  } else { (score(row.at("p-value")),) }
+  (names.at(model), pp(row.at("Excess annualized return")), ..sharpe,
    score(row.at("Alpha t-statistic")), pp(gap.annual_net_gap_ci_low) + " to " + pp(gap.annual_net_gap_ci_high))
 })
-#grid-table(("Strategy", "CAGR gap", "Sharpe p", "HAC alpha t", "Net active mean 95% CI"),
-  (1.65fr, .8fr, .8fr, .95fr, 1.65fr), sig)
+#let sharpe-headings = if bootstrap { ("Sharpe gap", "Sharpe gap 95% CI") } else { ("Memmel p",) }
+#let sharpe-widths = if bootstrap { (.8fr, 1.45fr) } else { (.8fr,) }
+#grid-table(("Strategy", "CAGR gap", ..sharpe-headings, "Alpha t", "Net active mean 95% CI"),
+  (1.55fr, .85fr, ..sharpe-widths, .9fr, 1.45fr), sig)
 
-CAGR gaps compare net compound returns. Confidence intervals apply to
-annualized arithmetic net active returns from a paired six-month circular
-block bootstrap. The Memmel test compares monthly excess-return Sharpe ratios
-and the alpha regression uses excess returns with Newey–West errors. Tests are
-unadjusted across five strategies. The table reports each strategy against the same executed benchmark.
+Net active mean intervals describe annualized arithmetic return gaps, and
+alpha uses excess returns with Newey–West errors.
+#if bootstrap [
+  The pointwise Sharpe intervals use 4,000 paired six-month circular block
+  draws of net monthly excess returns and report the 2.5th and 97.5th
+  percentiles of the annualized Sharpe gaps. The CSV gives 3- and 12-month
+  sensitivity intervals. The studentized variant is described by
+  #link("https://www.ledoit.net/jef2008_abstract.htm")[Ledoit and Wolf (2008)].
+] else [
+  The Memmel test compares monthly excess-return Sharpe ratios.
+]
+
+#let turnover = manifest.at("mvo_turnover_experiment", default: (:))
+#if bootstrap and turnover.keys().contains("output") {
+  let turnover-dir = final-dir + turnover.output + "/"
+  let comparisons = records-at(turnover-dir + "sharpe_comparison.csv")
+  let penalized = comparisons.find(row => row.Benchmark == mvo and row.Model != mvo)
+  if penalized != none {
+    let turnover-metrics = records-at(turnover-dir + "performance_summary.csv")
+    let mv = find(turnover-metrics, "Model", mvo)
+    let penalized-row = find(turnover-metrics, "Model", penalized.Model)
+    [
+      == Turnover penalty sensitivity
+
+      With the turnover coefficient at #penalized-row.turnover_penalty, monthly ES was
+      #pct(penalized-row.historical_es_95, digits: 2) and the worst month lost
+      #pct(penalized-row.worst_period_loss, digits: 2).
+      The original MVO figures were #pct(mv.historical_es_95, digits: 2) and
+      #pct(mv.worst_period_loss, digits: 2). The ES comparison is descriptive.
+      The Sharpe gap against original MVO was #score(penalized.at("Sharpe difference")),
+      with 95% intervals of #sharpe-ci(penalized, 6) at 6 months,
+      #sharpe-ci(penalized, 3) at 3 months, and #sharpe-ci(penalized, 12) at 12 months.
+    ]
+  }
+}
 
 #pagebreak()
 = 5. Why results differ

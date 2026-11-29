@@ -1,17 +1,14 @@
-"""Small-sample inference for strategy comparison.
-
-The brief grades interpretation over point estimates, so Part 4 has to say
-whether an OOS gap against 1/N is signal or noise.  These helpers are
-deliberately small: Memmel's Sharpe difference test, a circular block
-bootstrap, and Newey-West t-statistics.
-"""
+"""Paired circular block bootstrap, Memmel and Newey-West inference."""
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-PERIODS_PER_YEAR = 12
+from .metrics import PERIODS_PER_YEAR
+
+SHARPE_BLOCKS = (6, 3, 12)
+BOOTSTRAP_DRAWS = 4000
 
 
 def _aligned(a, b) -> tuple[np.ndarray, np.ndarray]:
@@ -40,16 +37,15 @@ def _two_sided_p(statistic: float) -> float:
     return float(2.0 * (1.0 - _normal_cdf(abs(statistic)))) if np.isfinite(statistic) else float("nan")
 
 
-def sharpe_difference_test(returns_a, returns_b) -> dict:
+def sharpe_difference_test(returns_a, returns_b, periods_per_year: int = PERIODS_PER_YEAR) -> dict:
     """H0: SR(a) == SR(b), Memmel (2003) corrected Jobson-Korkie statistic."""
     a, b = _aligned(returns_a, returns_b)
     n = len(a)
-    sr_a = a.mean() / a.std(ddof=1)
-    sr_b = b.mean() / b.std(ddof=1)
-    rho = float(np.corrcoef(a, b)[0, 1])
+    sr_a, sr_b = _sharpe_by_column(np.column_stack((a, b)))
+    rho = float(np.corrcoef(a, b)[0, 1]) if np.isfinite([sr_a, sr_b]).all() else np.nan
     variance = (2.0 - 2.0 * rho + 0.5 * (sr_a ** 2 + sr_b ** 2) - sr_a * sr_b * rho ** 2) / n
     statistic = float((sr_a - sr_b) / np.sqrt(variance)) if variance > 0 else float("nan")
-    scale = np.sqrt(PERIODS_PER_YEAR)
+    scale = np.sqrt(periods_per_year)
     return {
         "sharpe_a": float(sr_a * scale),
         "sharpe_b": float(sr_b * scale),
@@ -58,6 +54,59 @@ def sharpe_difference_test(returns_a, returns_b) -> dict:
         "p_value": _two_sided_p(statistic),
         "n": n,
     }
+
+
+def _sharpe_by_column(samples: np.ndarray) -> np.ndarray:
+    means = samples.mean(axis=-2)
+    deviations = samples.std(axis=-2, ddof=1)
+    return np.divide(means, deviations, out=np.full_like(means, np.nan),
+                     where=deviations >= 1e-15)
+
+
+def _circular_indices(starts: np.ndarray, block: int, n: int) -> np.ndarray:
+    blocks = (starts[..., None] + np.arange(block)) % n
+    return blocks.reshape(*starts.shape[:-1], -1)[..., :n]
+
+
+def paired_sharpe_bootstrap(excess_a, excess_b, *, periods_per_year: int = PERIODS_PER_YEAR,
+                            blocks=SHARPE_BLOCKS, n_boot: int = BOOTSTRAP_DRAWS,
+                            seed: int = 0) -> dict[int, tuple[float, float]]:
+    """Percentile intervals for annualized Sharpe(a) minus Sharpe(b).
+
+    Each row represents the two excess returns for the same month. Circular
+    blocks are drawn jointly, with the concatenated sample truncated to n.
+    Intervals are unavailable for gaps, degenerate Sharpe ratios, or fewer
+    than two blocks of observations.
+    """
+    if n_boot < 1 or any(block < 1 for block in blocks):
+        raise ValueError("bootstrap draws and block lengths must be positive")
+    paired = pd.concat([excess_a, excess_b], axis=1, join="inner").dropna().sort_index()
+    n = len(paired)
+    months = paired.index
+    if isinstance(months, pd.DatetimeIndex):
+        months = months.to_period("M")
+    consecutive = not isinstance(months, pd.PeriodIndex) or (
+        months.is_unique and (n == 0 or months[-1].ordinal - months[0].ordinal == n - 1)
+    )
+    values = paired.to_numpy(dtype=float)
+    if not np.isfinite(values).all():
+        raise ValueError("nonfinite paired excess returns")
+    intervals = dict.fromkeys(blocks, (np.nan, np.nan))
+    if not consecutive or n < 2 or not np.isfinite(_sharpe_by_column(values)).all():
+        return intervals
+    generator = np.random.default_rng(seed)
+    for block in blocks:
+        if n < 2 * block:
+            continue
+        starts = generator.integers(0, n, size=(n_boot, (n + block - 1) // block))
+        sampled = values[_circular_indices(starts, block, n)]
+        sharpes = _sharpe_by_column(sampled)
+        differences = (sharpes[:, 0] - sharpes[:, 1]) * np.sqrt(periods_per_year)
+        valid = differences[np.isfinite(differences)]
+        if valid.size:
+            low, high = np.percentile(valid, [2.5, 97.5])
+            intervals[block] = (float(low), float(high))
+    return intervals
 
 
 def circular_block_bootstrap_mean(returns, n_boot: int = 4000, block: int = 6, seed: int = 0) -> dict:
@@ -70,10 +119,9 @@ def circular_block_bootstrap_mean(returns, n_boot: int = 4000, block: int = 6, s
     means = np.empty(n_boot)
     sharpes = np.empty(n_boot)
     blocks_needed = int(np.ceil(n / block))
-    offsets = np.arange(block)
     for i in range(n_boot):
         starts = generator.integers(0, n, size=blocks_needed)
-        index = ((starts[:, None] + offsets[None, :]) % n).ravel()[:n]
+        index = _circular_indices(starts, block, n)
         sample = series[index]
         means[i] = sample.mean()
         deviation = sample.std(ddof=1)

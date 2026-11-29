@@ -14,6 +14,22 @@ from sta4020_project.shared.contracts import project_root
 from sta4020_project.shared.tradability import active_mask
 
 
+def test_mvo_turnover_penalty_reduces_planned_trades_with_cash():
+    part3 = load_part3_module(project_root())
+    mu = np.array([0.01, 0.009])
+    sigma = np.eye(2) * 0.001
+    previous = np.array([0.25, 0.65])
+    kwargs = dict(max_weight=0.75, risk_aversion=2)
+    baseline = part3.optimize_portfolio(mu, sigma, "Mean-Variance", **kwargs)
+    zero = part3.optimize_portfolio(mu, sigma, "Mean-Variance", **kwargs,
+                                    turnover_penalty=0, previous_weights=previous)
+    penalized = part3.optimize_portfolio(mu, sigma, "Mean-Variance", **kwargs,
+                                         turnover_penalty=0.001, previous_weights=previous)
+    np.testing.assert_array_equal(zero, baseline)
+    np.testing.assert_allclose(baseline, [0.75, 0.25], atol=1e-7)
+    np.testing.assert_allclose(penalized, [0.35, 0.65], atol=1e-7)
+
+
 def test_descriptor_subset_cache_reuses_compact_file(tmp_path, monkeypatch):
     dates = pd.to_datetime(["2024-01-31", "2024-02-29"])
     assets = ["000001.SZ", "000002.SZ"]

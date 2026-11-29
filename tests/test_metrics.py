@@ -52,3 +52,14 @@ def test_summary_contains_the_four_required_metrics():
     summary = metrics.summary(series([0.01, -0.02, 0.03, 0.0]))
     for key in ("annualized_return", "annualized_volatility", "sharpe_ratio", "max_drawdown"):
         assert key in summary
+
+
+def test_monthly_tail_metrics_use_fractional_probability_mass_and_net_returns():
+    returns = series([0.01] * 28 + [-0.10, -0.25])
+    values = metrics.summary(returns, risk_free=0.005)
+    assert values["historical_es_95"] == pytest.approx((0.25 + 0.5 * 0.10) / 1.5)
+    assert values["worst_period_loss"] == pytest.approx(0.25)
+
+
+def test_historical_es_when_one_month_fills_the_tail():
+    assert metrics.historical_expected_shortfall(series([0.03, -0.08])) == pytest.approx(0.08)

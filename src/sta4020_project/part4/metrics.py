@@ -69,6 +69,16 @@ def max_drawdown(returns) -> float:
     return float(drawdown_series(returns).min())
 
 
+def historical_expected_shortfall(returns, tail_probability: float = 0.05) -> float:
+    """Average signed loss over the worst tail_probability of empirical outcomes."""
+    if not 0 < tail_probability <= 1:
+        raise ValueError("tail probability must be in (0, 1]")
+    losses = -np.sort(_series(returns).to_numpy())
+    tail_size = len(losses) * tail_probability
+    weights = np.clip(tail_size - np.arange(len(losses)), 0.0, 1.0)
+    return float(losses[weights > 0] @ weights[weights > 0] / tail_size)
+
+
 def max_drawdown_details(returns) -> dict:
     """Peak, trough and recovery dates of the worst drawdown."""
     series = _series(returns)
@@ -150,6 +160,8 @@ def summary(returns, risk_free=0.0, periods_per_year: int = PERIODS_PER_YEAR) ->
         "annualized_volatility": annualized_volatility(series, periods_per_year),
         "sharpe_ratio": sharpe_ratio(series, risk_free, periods_per_year),
         "max_drawdown": max_drawdown(series),
+        "historical_es_95": historical_expected_shortfall(series),
+        "worst_period_loss": float(max(0.0, -series.min())),
         "sortino_ratio": sortino_ratio(series, risk_free, periods_per_year),
         "calmar_ratio": calmar_ratio(series, periods_per_year),
         "hit_rate": hit_rate(series),

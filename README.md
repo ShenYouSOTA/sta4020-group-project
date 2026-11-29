@@ -158,6 +158,23 @@ Runs all 4 covariance estimators, return model selection, sensitivities, risk/st
 OPENBLAS_NUM_THREADS=1 uv run --locked --extra risk --extra final sta4020-run-final --tag final-recheck
 ```
 
+To compare the baseline MVO with a buy/sell turnover penalty of `0.001`, run
+the final pipeline with a fresh tag. Each MVO starts in cash and uses its own
+month-end holdings as the decision reference. Both pay the same actual
+execution cost of 10 bp per side.
+
+```bash
+OPENBLAS_NUM_THREADS=1 uv run --locked --extra risk --extra final sta4020-run-final \
+  --tag final-mvo-turnover --mvo-turnover-penalty 0.001
+```
+
+The comparison, execution ledger, and target/reference holdings are under
+`part4_evaluation/reports/final-mvo-turnover/experiments/mvo-turnover/`.
+Across the 116 realized months from January 2015 through August 2024, the
+penalty reduced annualized realized stock turnover from 789.16% to 615.81%.
+Net annualized return moved from 10.67% to 10.69% and Sharpe from 0.398 to
+0.401. This is a sensitivity on the main evaluation window.
+
 Compile PDFs and refresh README previews with [Typst](https://typst.app/):
 
 ```bash

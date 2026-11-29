@@ -158,6 +158,16 @@ uv run sta4020-check-artifacts
 OPENBLAS_NUM_THREADS=1 uv run --locked --extra risk --extra final sta4020-run-final --tag final-recheck
 ```
 
+使用新标签比较原 MVO 与双边换手惩罚系数为 `0.001` 的 MVO。两组均从现金开始，以各自在决策月末的实际持仓作为调仓参考，并按实际成交额扣除每边 10 bp 的交易成本。
+
+```bash
+OPENBLAS_NUM_THREADS=1 uv run --locked --extra risk --extra final sta4020-run-final \
+  --tag final-mvo-turnover --mvo-turnover-penalty 0.001
+```
+
+对照指标、成交台账、目标权重和参考权重见 `part4_evaluation/reports/final-mvo-turnover/experiments/mvo-turnover/`。
+2015 年 1 月至 2024 年 8 月的 116 个月内，加入惩罚后，实际双边年化换手率从 789.16% 降至 615.81%，净年化收益从 10.67% 升至 10.69%，夏普比率从 0.398 升至 0.401。这是主评估窗口内的固定系数敏感性实验。
+
 使用 [Typst](https://typst.app/) 重新编译 PDF 并刷新 README 预览图：
 
 ```bash

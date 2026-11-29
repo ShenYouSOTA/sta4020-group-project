@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import minimize
+from scipy.optimize import LinearConstraint, minimize
 
 from sta4020_project.shared.contracts import Paths, read_covariance_panel, read_wide
 from sta4020_project.shared.market_data import monthly_panel, monthly_risk_free
@@ -131,7 +131,9 @@ def covariance_at(
 
 def optimize_portfolio(mu, sigma: np.ndarray, method: str, *,
                        risk_aversion: float = RISK_AVERSION,
-                       max_weight: float | None = MAX_WEIGHT) -> np.ndarray:
+                       max_weight: float | None = MAX_WEIGHT,
+                       turnover_penalty: float = 0.0,
+                       previous_weights: np.ndarray | None = None) -> np.ndarray:
     n = len(mu)
     mu = np.asarray(mu, dtype=float)
     upper = max_weight if max_weight is not None else 1.0
@@ -165,20 +167,50 @@ def optimize_portfolio(mu, sigma: np.ndarray, method: str, *,
 
         raise ValueError(f"unknown method {method!r}")
 
+    initial = np.ones(n) / n
+    budget = {"type": "eq", "fun": lambda x: x[:n].sum() - 1.0,
+              "jac": lambda x: np.r_[np.ones(n), np.zeros(len(x) - n)]}
+    constraints = [budget]
+    bounds = [(0.0, upper)] * n
+    loss = objective
+    if not np.isfinite(turnover_penalty) or turnover_penalty < 0:
+        raise ValueError("turnover penalty must be finite and nonnegative")
+    if turnover_penalty > 0:
+        previous = np.asarray(previous_weights, dtype=float)
+        if method != "Mean-Variance":
+            raise ValueError("turnover penalty is only supported for Mean-Variance")
+        if (previous.shape != (n,) or not np.isfinite(previous).all()
+                or (previous < 0).any() or previous.sum() > 1 + 1e-9):
+            raise ValueError("previous weights must be a long-only stock allocation allowing cash")
+
+        # Auxiliary variables bound both signs of each proposed stock trade.
+        identity = np.eye(n)
+        constraints.append(LinearConstraint(
+            np.block([[identity, -identity], [-identity, -identity]]),
+            -np.inf, np.r_[previous, -previous],
+        ))
+        initial = np.r_[initial, np.abs(initial - previous)]
+        bounds += [(0.0, None)] * n
+
+        def loss(x):
+            value, gradient = objective(x[:n])
+            return (value + turnover_penalty * x[n:].sum(),
+                    np.r_[gradient, np.full(n, turnover_penalty)])
+
     result = minimize(
-        objective,
-        np.ones(n) / n,
+        loss,
+        initial,
         method="SLSQP",
         jac=True,
-        bounds=[(0.0, upper)] * n,
-        constraints=[{"type": "eq", "fun": lambda w: w.sum() - 1.0, "jac": lambda w: np.ones(n)}],
+        bounds=bounds,
+        constraints=constraints,
         options={"maxiter": 2000, "ftol": 1e-12},
     )
 
     if not result.success:
         raise ValueError(result.message)
 
-    weights = np.maximum(result.x, 0.0)
+    weights = np.maximum(result.x[:n], 0.0)
     total = weights.sum()
     if total <= 0:
         raise ValueError("optimiser returned an all-zero portfolio")

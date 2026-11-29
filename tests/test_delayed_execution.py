@@ -1,3 +1,5 @@
+from dataclasses import fields
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -55,6 +57,53 @@ def test_missing_quote_freezes_shares_and_keeps_unfilled_target_in_cash():
     expected_frozen = (0.5 * 1.1 * 1.2) / (0.5 * 1.1 * 1.2 + 0.5)
     assert result.weights.iloc[1, 0] == pytest.approx(expected_frozen)
     assert result.turnovers.iloc[1] == pytest.approx(1 - expected_frozen)
+
+
+def test_adaptive_target_uses_month_end_holdings_before_seeing_next_fill():
+    initial = execution_inputs()
+    third_origin = pd.Timestamp("2024-02-29")
+    frames = {}
+    for field in fields(initial):
+        frame = getattr(initial, field.name)
+        frames[field.name] = pd.concat([frame, frame.iloc[[-1]].set_axis([third_origin])])
+    execution = CloseExecution(**frames)
+    execution.dates.loc[third_origin] = pd.to_datetime([
+        "2024-02-29", "2024-03-01", "2024-03-28", "2024-03-31",
+    ])
+    execution.blocked.iloc[0, 1] = True
+    execution.blocked.iloc[1, 0] = True
+
+    def run():
+        decisions = {}
+
+        def choose(origin, stock, cash):
+            target = pd.Series([0.5, 0.5], index=stock.index)
+            if decisions:
+                target.loc["A"] = stock["A"]
+                target.loc["B"] = 1 - stock["A"]
+            decisions[origin] = (stock, cash, target)
+            return target
+
+        result = run_close_backtest(choose, execution)
+        return list(decisions.values()), result
+
+    decisions, result = run()
+    np.testing.assert_array_equal(decisions[0][0], [0, 0])
+    assert decisions[0][1] == 1.0
+    np.testing.assert_allclose(decisions[1][0], [11 / 21, 0.0])
+    assert decisions[1][1] == pytest.approx(10 / 21)
+    assert result.weights.iloc[1, 0] == pytest.approx(1.32 / 2.32)
+    assert decisions[2][0]["A"] > 0.0  # The next decision still sees the frozen position.
+
+    execution.before_growth.iloc[1, 0] = 2.0
+    execution.blocked.iloc[1, 0] = False
+    execution.blocked.iloc[1, 1] = True
+    changed, changed_result = run()
+    pd.testing.assert_series_equal(changed[1][2], decisions[1][2])
+    assert changed_result.weights.iloc[1, 1] == 0.0
+    assert result.weights.iloc[1, 1] > 0.0
+    assert changed[2][0]["B"] == 0.0
+    assert decisions[2][0]["B"] > 0.0
 
 
 def test_new_blacklist_blocks_purchase_and_delisting_settles_outside_turnover():

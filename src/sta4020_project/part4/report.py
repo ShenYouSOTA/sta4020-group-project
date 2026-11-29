@@ -22,6 +22,8 @@ METRIC_COLUMNS = {
     "annualized_volatility": "Annualized volatility",
     "sharpe_ratio": "Sharpe ratio",
     "max_drawdown": "Maximum drawdown",
+    "historical_es_95": "Monthly historical ES 95%",
+    "worst_period_loss": "Worst monthly loss",
     "sortino_ratio": "Sortino ratio",
     "calmar_ratio": "Calmar ratio",
     "hit_rate": "Hit rate",
@@ -41,6 +43,25 @@ def metrics_table(results: dict[str, BacktestResult], risk_free=0.0,
     return table[ordered].rename(columns=METRIC_COLUMNS)
 
 
+def sharpe_comparison(returns, benchmark_returns, risk_free=0.0,
+                      periods_per_year: int = 12) -> dict:
+    """Compare the two net-return paths on their common realized dates."""
+    common = returns.index.intersection(benchmark_returns.index)
+    rf = metric._risk_free_per_period(risk_free, common)
+    excess = returns.loc[common] - rf
+    benchmark_excess = benchmark_returns.loc[common] - rf
+    legacy = inference.sharpe_difference_test(excess, benchmark_excess, periods_per_year)
+    intervals = inference.paired_sharpe_bootstrap(
+        excess, benchmark_excess, periods_per_year=periods_per_year,
+    )
+    row = {"Sharpe difference": legacy["difference"]}
+    for block, (low, high) in intervals.items():
+        row[f"Sharpe 95% CI low ({block}m)"] = low
+        row[f"Sharpe 95% CI high ({block}m)"] = high
+    row.update({"Sharpe z-statistic": legacy["z_statistic"], "p-value": legacy["p_value"]})
+    return row
+
+
 def comparison_table(results: dict[str, BacktestResult], benchmark: str,
                      risk_free=0.0, periods_per_year: int = 12) -> pd.DataFrame:
     """Excess performance and formal tests against the 1/N benchmark."""
@@ -53,10 +74,9 @@ def comparison_table(results: dict[str, BacktestResult], benchmark: str,
             continue
         common = result.returns.index.intersection(base.returns.index)
         active = result.returns.loc[common] - base.returns.loc[common]
-        rf = risk_free.reindex(common) if isinstance(risk_free, pd.Series) else risk_free
+        rf = metric._risk_free_per_period(risk_free, common)
         strategy_excess = result.returns.loc[common] - rf
         benchmark_excess = base.returns.loc[common] - rf
-        test = inference.sharpe_difference_test(strategy_excess, benchmark_excess)
         alpha = inference.alpha_vs_benchmark(strategy_excess, benchmark_excess, periods_per_year)
         rows[name] = {
             "Excess annualized return": (metric.annualized_return(result.returns, periods_per_year)
@@ -64,9 +84,7 @@ def comparison_table(results: dict[str, BacktestResult], benchmark: str,
             "Tracking error": float(active.std(ddof=1) * np.sqrt(periods_per_year)),
             "Information ratio": float(active.mean() / active.std(ddof=1) * np.sqrt(periods_per_year))
             if active.std(ddof=1) > 0 else float("nan"),
-            "Sharpe difference": test["difference"],
-            "Sharpe z-statistic": test["z_statistic"],
-            "p-value": test["p_value"],
+            **sharpe_comparison(result.returns, base.returns, risk_free, periods_per_year),
             "Alpha (annualized)": alpha["alpha_annualized"],
             "Alpha t-statistic": alpha["t_statistic"],
             "Beta to 1/N": alpha["beta"],
@@ -245,13 +263,20 @@ def write_report(results: dict[str, BacktestResult], benchmark: str, out_dir: Pa
 
     lines += ["## Required metrics", "",
               "Every strategy uses the same eligible universe, calendar and cost model. "
-              "the 1/N portfolio is the benchmark required by the brief.", "",
+              "The 1/N portfolio is the benchmark. Historical ES averages signed losses over "
+              "the worst 5% of net monthly returns, with fractional weight at the cutoff. "
+              "Worst monthly loss is zero if every month is nonnegative. Maximum drawdown "
+              "uses compounded net wealth.", "",
               _markdown_table(table), ""]
 
     lines += ["## Against the 1/N benchmark", "",
-              "A positive Sharpe difference is not evidence by itself: the z-statistic uses Memmel's "
-              "corrected test, and alpha is Jensen's alpha on the 1/N return with a Newey-West t-statistic.", "",
-              _markdown_table(comparison), ""]
+              "Sharpe differences are annualized and use net monthly returns less the monthly "
+              "risk-free rate. The 95% percentile intervals use 4,000 paired circular block draws "
+              "with seed 0. The main block length is 6 months, with 3 and 12 months for sensitivity. "
+              "An interval that includes zero leaves the sign unresolved at that block length. "
+              "Intervals are pointwise across strategy comparisons. Alpha uses Newey-West errors.", "",
+              _markdown_table(comparison.drop(columns=["Sharpe z-statistic", "p-value"], errors="ignore")),
+              "", "The CSV also includes the legacy Memmel z-statistic and p-value.", ""]
 
     if attribution_tables:
         split = ("the centered forecast tilt of executed positions and a residual covering "

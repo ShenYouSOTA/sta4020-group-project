@@ -67,3 +67,20 @@ month's return. The 10% bound applies to optimized target weights.
 At the May 2023 decision, the 300330.SZ delisting follows the existing
 vendor mark proxy, with any remaining position booked as a separate cash
 settlement at the scheduled June rebalance.
+
+## MVO turnover sensitivity
+
+Compare `c = 0` with `c = 0.001` on the same realized months, selected
+forecast, B covariance, risk aversion, target cap and decision eligibility.
+Add `c × sum(abs(target_stock_weight - reference_stock_weight))` to the MVO
+loss. Each strategy starts entirely in cash. At later decisions the reference
+is its own actual holdings, including frozen names and cash from unfilled
+orders, marked through the decision month's final close. Cash is included in
+NAV. The L1 sum is over stocks and captures purchases financed with cash.
+Next-month quotes and flags enter after the target is set.
+
+Both paths incur 10 bp per side on actual fills. Report planned turnover,
+annualized realized turnover, cumulative monthly fee fractions, net annualized
+return, Sharpe and drawdown. Treat this as a fixed-coefficient sensitivity on
+the main experiment window. The forecast-selection and input-availability
+limitations of that window also apply here.

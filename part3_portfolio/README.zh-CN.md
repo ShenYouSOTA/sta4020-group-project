@@ -28,6 +28,10 @@ uv run python part3_portfolio/Part3.py \
 
 使用延后成交时，传入 `--weights-only`，并用 Part 4 的 `--next-month-close` 评估目标权重。权重日期标记决策月，实际成交日期由 Part 4 记录。
 
+## MVO 换手惩罚实验
+
+在锁定的 risk 和 final 环境中运行 `sta4020-run-final --tag final-mvo-turnover --mvo-turnover-penalty 0.001`。流水线把 Part 4 上次模拟成交后留下的持仓与现金传入下一次 Part 3 决策。惩罚项为 `c × sum(abs(目标股票权重 - 参考股票权重))`。参考权重按决策月最后一个交易日收盘价估值，分母为含现金的组合净值。不可纳入目标的股票权重固定为零，已有仓位对应的惩罚是目标函数中的常数。目标权重之和为 1，交易资格和权重上限沿用基线设置。
+
 ## 输出
 
 | 文件 | 列 | 用途 |

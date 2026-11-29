@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -94,21 +95,30 @@ def _delayed_rebalance(target, previous, blocked, buy_blocked, cost_rate):
     return holdings(fee), turnover(fee), fee
 
 
-def run_close_backtest(weights: pd.DataFrame, execution: CloseExecution, *,
+def run_close_backtest(weights: pd.DataFrame | Callable[[pd.Timestamp, pd.Series, float], pd.Series],
+                       execution: CloseExecution, *,
                        name: str = "", cost_bps: float = 0.0) -> BacktestResult:
-    """Mark old holdings to the execution close, then carry the new holdings to month-end."""
+    """Fill fixed targets or decide from the marked stock and cash weights at month-end."""
     if not 0 <= cost_bps < 10_000:
         raise ValueError("per-side transaction cost must be in [0, 10000) bp")
     assets = execution.before_growth.columns
     origins = execution.dates.index
-    weights = weights.reindex(columns=assets)
-    if not weights.index.equals(origins):
-        raise ValueError("target weights must cover the execution calendar")
+    if callable(weights):
+        choose_target = weights
+    else:
+        panel = weights.reindex(columns=assets)
+        if not panel.index.equals(origins):
+            raise ValueError("target weights must cover the execution calendar")
+
+        def choose_target(origin, stock, cash):
+            return panel.loc[origin]
+
     stock = np.zeros(len(assets))
     cash = 1.0
     rows, executed = [], []
-    for origin, target in weights.iterrows():
-        target = target.to_numpy(dtype=float)
+    for origin in origins:
+        reference = pd.Series(stock, index=assets, copy=True)
+        target = choose_target(origin, reference, cash).reindex(assets).to_numpy(dtype=float)
         if not np.isfinite(target).all() or (target < 0).any() or abs(target.sum() - 1.0) > 1e-6:
             raise ValueError(f"{origin.date()}: invalid target weights")
         before = execution.before_growth.loc[origin].to_numpy()
