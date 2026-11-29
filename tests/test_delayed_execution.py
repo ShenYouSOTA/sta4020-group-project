@@ -1,0 +1,95 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from sta4020_project.part4.backtest import run_close_backtest
+from sta4020_project.shared.execution_calendar import CloseExecution, load_close_execution
+
+
+def execution_inputs():
+    origins = pd.DatetimeIndex(["2023-12-31", "2024-01-31"])
+    assets = ["A", "B"]
+    dates = pd.DataFrame({
+        "DecisionClose": pd.to_datetime(["2023-12-29", "2024-01-31"]),
+        "ExecutionClose": pd.to_datetime(["2024-01-02", "2024-02-01"]),
+        "ValuationClose": pd.to_datetime(["2024-01-31", "2024-02-29"]),
+        "RealisationMonth": pd.to_datetime(["2024-01-31", "2024-02-29"]),
+    }, index=origins)
+    before = pd.DataFrame([[1.5, 1.0], [1.2, 1.4]], index=origins, columns=assets)
+    after = pd.DataFrame([[1.1, 1.0], [1.0, 1.3]], index=origins, columns=assets)
+    flags = pd.DataFrame(False, index=origins, columns=assets)
+    return CloseExecution(dates, before, after, flags.copy(), flags.copy(), flags.copy())
+
+
+def test_delayed_fills_split_monthly_return_and_charge_traded_notional():
+    execution = execution_inputs()
+    weights = pd.DataFrame([[1.0, 0.0], [0.0, 1.0]],
+                           index=execution.dates.index, columns=["A", "B"])
+    result = run_close_backtest(weights, execution, cost_bps=10)
+    np.testing.assert_allclose(result.gross_returns, [0.1, 1.2 * 1.3 - 1])
+    np.testing.assert_allclose(result.turnovers, [1 / 1.001, 2 / 1.001])
+    np.testing.assert_allclose(result.costs, result.turnovers.to_numpy() * 0.001)
+    np.testing.assert_allclose(
+        result.returns, (1 + result.gross_returns) * (1 - result.costs) - 1)
+    assert result.execution["pre_trade_return"].iloc[0] == pytest.approx(0.0)
+    assert result.execution["pre_trade_return"].iloc[1] == pytest.approx(0.2)
+    assert result.execution["post_trade_return"].iloc[1] == pytest.approx(0.3)
+
+    # Later execution data changes later fills, never the first month's path.
+    execution.blocked.iloc[1, 1] = True
+    execution.after_growth.iloc[1, 1] = 3.0
+    changed = run_close_backtest(weights, execution, cost_bps=10)
+    pd.testing.assert_series_equal(result.execution.iloc[0], changed.execution.iloc[0])
+    assert changed.weights.iloc[1, 1] == 0.0
+
+
+def test_missing_quote_freezes_shares_and_keeps_unfilled_target_in_cash():
+    execution = execution_inputs()
+    weights = pd.DataFrame([[0.5, 0.5], [0.0, 1.0]],
+                           index=execution.dates.index, columns=["A", "B"])
+    execution.blocked.iloc[0, 1] = True
+    execution.blocked.iloc[1, 0] = True
+    result = run_close_backtest(weights, execution)
+    assert result.weights.iloc[0, 1] == 0.0
+    assert result.execution["cash_weight"].iloc[0] == pytest.approx(0.5)
+    expected_frozen = (0.5 * 1.1 * 1.2) / (0.5 * 1.1 * 1.2 + 0.5)
+    assert result.weights.iloc[1, 0] == pytest.approx(expected_frozen)
+    assert result.turnovers.iloc[1] == pytest.approx(1 - expected_frozen)
+
+
+def test_new_blacklist_blocks_purchase_and_delisting_settles_outside_turnover():
+    execution = execution_inputs()
+    weights = pd.DataFrame([[1.0, 0.0], [0.0, 1.0]],
+                           index=execution.dates.index, columns=["A", "B"])
+    execution.blocked.iloc[1, 0] = True
+    execution.settlement.iloc[1, 0] = True
+    execution.buy_blocked.iloc[1, 1] = True
+    result = run_close_backtest(weights, execution, cost_bps=10)
+    assert result.execution["settlement_weight"].iloc[1] == pytest.approx(1.0)
+    assert result.execution["cash_weight"].iloc[1] == pytest.approx(1.0)
+    assert result.gross_returns.iloc[1] == pytest.approx(0.2)
+    assert result.turnovers.iloc[1] == 0.0
+    assert result.costs.iloc[1] == 0.0
+
+
+def test_close_loader_carries_stale_mark_without_enabling_a_fill(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    days = pd.DatetimeIndex(["2023-12-29", "2024-01-02", "2024-01-31"])
+    origin = pd.DatetimeIndex(["2023-12-31"])
+    with h5py.File(tmp_path / "price.h5", "w") as file:
+        prices = file.create_group("price")
+        prices.create_dataset("axis0", data=[b"A", b"B"])
+        prices.create_dataset("axis1", data=days.as_unit("ns").asi8)
+        prices.create_dataset("block0_values", data=[[10.0, 10.0], [np.nan, 12.0], [11.0, 9.0]])
+    pd.DataFrame(index=pd.MultiIndex.from_tuples([], names=["date", "asset"])).to_pickle(
+        tmp_path / "UNTRADABLE.pkl")
+    pd.DataFrame(index=pd.MultiIndex.from_tuples([(days[1], "B")], names=["date", "asset"])).to_pickle(
+        tmp_path / "BLACKLIST.pkl")
+
+    execution = load_close_execution(tmp_path, origin, ["B", "A"])
+
+    assert execution.dates["ExecutionClose"].iloc[0] == days[1]
+    assert execution.blocked.iloc[0].to_dict() == {"B": False, "A": True}
+    assert execution.buy_blocked.iloc[0].to_dict() == {"B": True, "A": False}
+    np.testing.assert_allclose(execution.before_growth.iloc[0], [1.2, 1.0])
+    np.testing.assert_allclose(execution.after_growth.iloc[0], [0.75, 1.1])

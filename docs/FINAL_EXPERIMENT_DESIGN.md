@@ -35,11 +35,35 @@ returns alongside predicted volatility, with a Mincer–Zarnowitz regression and
 a calibration error test. Portfolio sensitivities vary risk aversion (2, 5,
 10), the Black–Litterman prior (uniform or market capitalization), and costs.
 
-Execution at the monthly close freezes prior holdings flagged by UNTRADABLE.
-A tradable blacklisted asset may be sold but has no target purchases. The cash
-budget charges 10 bp on both buy and sell notionals and proportions the remaining
-budget across eligible targets. This applies to both strategies and 1/N.
-For the fixed delisting convention, liquidate 300330.SZ at the May 2023 origin
-using vendor marks as the exit proxy and take no exposure thereafter. Keep
-the old immediate target execution as a sensitivity under the same per-side
-cost convention. The 10% bound applies to optimized target weights.
+## Order timing
+
+1. **Decision.** After the last trading close of month `t`, Part 3 computes
+   targets using the completed month's risk and market inputs once available.
+   Part 1 signals retain their original forecast labels.
+2. **Submission.** Freeze targets and submit orders before the applicable
+   closing-auction order cutoff on the first trading day of month `t+1`.
+   All decision inputs must be available before submission. If an input
+   misses the cutoff, keep the prior holdings at that close.
+3. **Execution.** The five portfolios and eligible 1/N simulate fills at
+   that day's close. The execution-day quote and trading flags confirm fills
+   and may leave orders unfilled. They do not enter target construction.
+
+The daily backtest models the decision and execution dates. It assumes
+submission before the cutoff and timely publication of the month-end inputs.
+The dataset has no intraday order or vendor release timestamps to verify those
+assumptions or automatically defer an order when an input is late.
+The first decision uses the December 31, 2014 close, with orders assumed
+submitted before the closing-auction cutoff on January 5, 2015 and fills
+simulated at that day's close.
+
+An unavailable close or
+an untradable flag freezes the position; a new blacklist flag blocks increases.
+Mark missing closes at the last valid adjusted close for valuation. Unfilled
+purchases leave cash, which earns zero. The cash budget charges 10 bp on
+market buy and sell notionals. Old holdings earn returns through the
+execution close, and post-trade holdings earn the rest of the calendar
+month's return. The 10% bound applies to optimized target weights.
+
+At the May 2023 decision, the 300330.SZ delisting follows the existing
+vendor mark proxy, with any remaining position booked as a separate cash
+settlement at the scheduled June rebalance.

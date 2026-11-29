@@ -183,12 +183,12 @@ uv run --locked --extra risk sta4020-build-risk --method broad-factor --output a
 # Part 3: optimize portfolios
 uv run python part3_portfolio/Part3.py \
   --covariance artifacts/part2/run1.csv \
-  --max-weight 0.10 \
+  --max-weight 0.10 --weights-only --risk-free-data data/risk_free.csv \
   --output-dir artifacts/part3/run1
 
 # Part 4: validate and evaluate (--cost-sweep '' skips 0/10/30/50 bp table)
 uv run sta4020-check-artifacts --weights artifacts/part3/run1/Portfolio_Weights.csv
-uv run sta4020-evaluate --tag run1 --cost-bps 10 --freeze-suspensions \
+uv run --extra final sta4020-evaluate --tag run1 --cost-bps 10 --next-month-close \
   --weights artifacts/part3/run1/Portfolio_Weights.csv
 ```
 
@@ -204,13 +204,13 @@ Pass `--descriptors /path/to/descriptors.pkl` to reuse an unpacked copy of `data
 
 ## TODO & Known Issues
 
-Tracked backtest, contract, and experimental-design issues from recent audits (Part 4 execution passed a 6-cutoff [Freqtrade-style sliced replay](https://www.freqtrade.io/en/stable/lookahead-analysis/) under fixed weights/flags; 99 tests pass):
+Implementation status and open backtest audit items.
 
-- [ ] **P1 · Eliminate same-close look-ahead across Parts 2–4** ([broad_risk.py](src/sta4020_project/part2/broad_risk.py), [Part3.py](part3_portfolio/Part3.py), [backtest.py](src/sta4020_project/part4/backtest.py)): Part 1 signals form at the penultimate close (labels through `t-1`), but Model B covariance uses month-`t` full factor/residual returns and month-end styles while assuming fills at the same month-`t` close. Lagging Model B covariance by one month over the common 115 months shifts MVO net Sharpe from `0.3820` to `0.4177`. Adopt one verifiable rule for all strategies and `1/N`: freeze all optimization inputs before the order cutoff ([Backtrader execution](https://www.backtrader.com/docu/order-creation-execution/order-creation-execution/), [LEAN MOC](https://www.quantconnect.com/docs/v2/writing-algorithms/trading-and-orders/order-types/market-on-close-orders)), or defer execution and recompute returns from the actual fill timestamp.
-- [ ] **P1 · Require valid execution-close quotes for fills** ([tradability.py](src/sta4020_project/shared/tradability.py), [backtest.py](src/sta4020_project/part4/backtest.py)): execution masks rely only on vendor flags whose intraday visibility is undocumented. On `2021-10-29`, `300354.SZ` lacked a close quote yet Black–Litterman opened a `4.17%` position (GMV rose from `~1.07%` to `6.93%`) and booked `+34.49%` measured from the stale `2021-10-28` close; freezing missing-quote fills alone reduces Black–Litterman net Sharpe from `0.2853` to `0.2829`. Separate valuation marks from fill validation ([LEAN trade fills](https://www.quantconnect.com/docs/v2/writing-algorithms/reality-modeling/trade-fills/key-concepts)), apply identically to strategies and `1/N`, and rerun affected outputs.
+- [x] **Separate month-end decisions from fills.** The final pipeline uses completed month-end inputs, then rebalances at the next month's first trading close. Monthly returns account for holdings on both sides of the fill. Targets are frozen and orders are assumed submitted before the first session's closing-auction cutoff. Vendor release times are unavailable. See [order timing](docs/FINAL_EXPERIMENT_DESIGN.md#order-timing).
+- [x] **Require valid fill quotes.** The strategies and 1/N share the same fill rules. Missing quotes carry forward for valuation and leave blocked orders in existing holdings or cash. See the [calendar loader](src/sta4020_project/shared/execution_calendar.py) and [regression tests](tests/test_delayed_execution.py).
 - [x] **P1 · Protect completed report directories**. The shared evaluation entry point and report writer reject writes to output directories that contain `manifest.json`. [Report guard](src/sta4020_project/part4/report.py) · [Regression tests](tests/test_report.py)
 - [ ] **P2 · Anchor max drawdown to initial wealth (`1.0`)** ([metrics.py](src/sta4020_project/part4/metrics.py), [Part3.py](part3_portfolio/Part3.py)): `[-20%, +10%]` currently reports `0%` instead of `-20%`. Full-sample net drawdown across all six paths is unchanged, while MVO's 2021 subperiod drawdown corrects from `-5.15%` to `-9.50%`.
 - [ ] **P2 · Enforce 1-to-1 next-month alignment in shared contracts** ([contracts.py](src/sta4020_project/shared/contracts.py), [Part3.py](part3_portfolio/Part3.py), [final.py](src/sta4020_project/pipeline/final.py)): `target_dates` maps both Jan and Feb origins to Mar if Feb returns are missing, passing `audit` until Part 4 fails late. Move the strict next-month check from `final.py` into `contracts.py`.
-- [ ] **P2 · Wire `FinalExperimentConfig` into execution and fix manifest reproduction command** ([config.py](src/sta4020_project/shared/config.py), [final.py](src/sta4020_project/pipeline/final.py)): `part1`, `part2`, `bl_tau`, and `cost_sweep` are logged in `manifest.json` without driving downstream runs (defaults match current constants). Also emit a fresh-tag reproduction command that preserves explicit `--descriptors`.
+- [ ] **P2 · Wire `FinalExperimentConfig` into execution.** The `part1`, `part2`, `bl_tau`, and `cost_sweep` fields still need downstream wiring.
 - [ ] **P2 · Extend sliced look-ahead replay upstream** ([features.py](src/sta4020_project/part1/features.py), [broad_risk.py](src/sta4020_project/part2/broad_risk.py), [Part3.py](part3_portfolio/Part3.py)): extend the 6-cutoff future-return perturbation replay from Part 4 execution to upstream feature, covariance, and weight generation.
 - [ ] **Design · Separate model selection from post-selection evaluation & audit restatements** ([final.py](src/sta4020_project/pipeline/final.py), [final_report.typ](docs/final_report.typ)): the same 116-month window selects between FM and the accounting extension and reports the selected model's metrics, and a 1-month lag does not rule out vendor restatement back-filling ([CFA Institute model validation](https://rpc.cfainstitute.org/-/media/documents/article/rf-brief/investment-model-validation.pdf)). Frame current results as model-comparison evidence or reserve a post-selection holdout.

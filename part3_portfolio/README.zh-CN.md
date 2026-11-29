@@ -26,6 +26,8 @@ uv run python part3_portfolio/Part3.py \
 
 主预测默认按月末黑名单与不可交易标记筛选资产；自定义预测需在 Part 3 与 Part 4 同时传入 `--tradability-data`。使用 `--max-weight 0.10` 应用 10% 单股权重上限。
 
+使用延后成交时，传入 `--weights-only`，并用 Part 4 的 `--next-month-close` 评估目标权重。权重日期标记决策月，实际成交日期由 Part 4 记录。
+
 ## 输出
 
 | 文件 | 列 | 用途 |

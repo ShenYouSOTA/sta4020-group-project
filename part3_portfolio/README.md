@@ -26,6 +26,8 @@ Defaults: `artifacts/part1/P1_Expected_Returns.csv`, `artifacts/part2/P2_Covaria
 
 The main forecast applies month-end vendor blacklist and untradable flags; pass `--tradability-data` to both Part 3 and Part 4 for custom forecasts. Use `--max-weight 0.10` for the 10% single-name cap.
 
+For delayed execution, pass `--weights-only` and evaluate the targets with Part 4's `--next-month-close`. Weight dates identify the decision month. Part 4 records the execution dates.
+
 ## Outputs
 
 | File | Columns | Consumer |

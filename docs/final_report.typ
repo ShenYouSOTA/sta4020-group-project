@@ -41,12 +41,17 @@ monthly compounded risk-free returns. Drawdowns use cumulative net wealth.]
 == Study design
 
 The original FM model selected the universe on December 30, 2014, using
-labels through November 2014. The first simulated rebalance took place at
-the December 31 close. Every later month used that same roster. The month-end
-forecast and weight files join to the next calendar month's total returns.
-Monthly rebalancing, long-only fully invested targets and the shared
-month-end restrictions apply throughout. All five strategies target a 10%
-single-name cap. The 1/N benchmark targets equal weights among eligible stocks.
+labels through November 2014. Every later month used that same roster.
+#if delayed [
+  Part 3 forms targets after the last trading close of each month. The first
+  rebalance was scheduled for January 5, 2015, at the close. Performance
+  is reported by calendar month.
+] else [
+  The first simulated rebalance took place at the December 31 close.
+  Month-end forecasts and weights join to the next calendar month's total returns.
+]
+All five strategies target a 10% single-name cap. The 1/N benchmark targets
+equal weights among eligible stocks.
 
 == Primary responsibilities
 
@@ -81,7 +86,7 @@ calendar month, before the current signal close, and uses the same scoring
 and missing-value rules. All six candidate fields had at least 99.99% mean
 coverage on the eligible broad cross-sections in the first fitting window. The reference is each asset's mean from the last
 72 completed months before the origin. Both FM fits retain the original
-50-stock roster. IC uses the same fresh and execution-eligible stocks for
+50-stock roster. IC uses the same fresh, month-end eligible stocks for
 all three forecasts, with at least #selection.minimum_matched_assets observations
 per month. ICIR is the mean monthly IC divided by its sample standard deviation.
 
@@ -157,13 +162,16 @@ to forecast variance. Lower is better. MZ tests intercept zero and slope one
 with HAC errors. The bias p-value uses a HAC test of mean normalized error.
 Q(6) is a six-lag Ljung–Box diagnostic.]
 
-B improves QLIKE relative to A, while plain sample covariance scores
-slightly better on 1/N. Ledoit–Wolf's average risk level is closest to
-the realized 1/N volatility. Normalized errors are serially dependent under
-all four models. With identical FM forecasts, MVO Sharpe was 0.528 for
-sample, 0.537 for Ledoit–Wolf, 0.465 for A and 0.408 for B. B's longer history
-supports a style decomposition, with no observed allocation gain over the
-simpler estimates.
+#let method-returns = records("risk_portfolios")
+With identical FM forecasts, MVO Sharpe was
+#((("Sample", "sample"), ("Ledoit–Wolf", "Ledoit–Wolf"), ("A", "A"), ("B", "B")).map(pair => {
+  let row = method-returns.find(row => row.method == pair.at(0) and row.model == mvo)
+  score(row.at("Sharpe ratio")) + " for " + pair.at(1)
+}).join(", ")).
+#if delayed [
+  Risk estimates use monthly asset returns. Realized portfolio volatility
+  includes both holding segments around the execution close.
+]
 
 #pagebreak()
 = 3. Constructing and executing portfolios
@@ -190,23 +198,24 @@ have the same units.
 
 == Execution and turnover
 
-Universe restrictions use the vendor's month-end BLACKLIST and UNTRADABLE
-flags. A tradable blacklisted asset receives a zero target. A blocked asset
-with existing holdings retains its pre-trade number of shares. Trades scale
-the eligible target weights to the available cash after freezing holdings.
-Fees are paid from that cash budget at 10 bp per side on the actual total
-buy and sell notional, including initial purchases. Reported turnover counts
-both sides. The subsequent monthly
-return drifts the holdings before the next rebalance. Strategies, 1/N and
-attribution use the same post-trade weights and monthly return alignment.
-
-The 10% bound applies at optimization. A position that drifts while
-untradable can temporarily exceed it. The exit for 300330.SZ at the May 2023
-origin uses the vendor mark as a liquidation proxy. It is the main execution
-exception. Month-end marks and flags also abstract from intraday availability,
-direction-specific limit rules, spreads and market impact. Same-close
-valuation and rebalancing assume an executable close and enough time to
-incorporate the end-of-day inputs.
+#if delayed [
+  Month-end vendor flags set target eligibility. Targets are final before
+  orders are submitted ahead of the closing-auction cutoff on the next
+  month's first trading day. The simulation uses that day's close. A missing
+  quote or untradable flag freezes the
+  position. A new blacklist blocks purchases. Idle cash earns zero. The old
+  holdings earn the return through the execution close. The new holdings earn
+  the return from that close to month-end. Each market trade costs 10 bp per
+  side. The fill model allocates the available budget at the execution close.
+  The May 2023 decision applies the 300330.SZ delisting proxy as a marked cash
+  settlement at the scheduled June rebalance.
+] else [
+  Month-end flags set eligibility and freeze blocked holdings. Fees are 10 bp
+  per side on actual notional. The 300330.SZ exit at the May 2023 origin uses
+  the vendor liquidation proxy. The historical same-close simulation assumes
+  time to incorporate the end-of-day inputs before trading.
+]
+The 10% cap applies to targets. Frozen holdings may exceed it after drifting.
 
 #let execution = records("execution")
 #let allocation = records("portfolio_sensitivity")
@@ -243,8 +252,7 @@ CAGR gaps compare net compound returns. Confidence intervals apply to
 annualized arithmetic net active returns from a paired six-month circular
 block bootstrap. The Memmel test compares monthly excess-return Sharpe ratios
 and the alpha regression uses excess returns with Newey–West errors. Tests are
-unadjusted across five strategies. MVO delivers the highest point estimate,
-driven by its signal and volatility exposures, turnover, and sample dependence.
+unadjusted across five strategies. The table reports each strategy against the same executed benchmark.
 
 #pagebreak()
 = 5. Why results differ
@@ -263,8 +271,8 @@ driven by its signal and volatility exposures, turnover, and sample dependence.
 
 *Signal, risk and construction.* MVO earned a gross active arithmetic
 return of #pp(mv-gap.gross_gap) per year. The weights' forecast tilt
-contributed #pp(mv-gap.signal_annualized) and the forecast error contribution was
-#pp(mv-gap.timing_annualized). Trading reduced the net active mean by
+contributed #pp(mv-gap.signal_annualized). The remainder of the gross gap
+was #pp(mv-gap.timing_annualized). Trading reduced the net active mean by
 #pp(mv-gap.incremental_cost_drag). Factor risk accounts for
 #pct(mv-risk.factor_variance_share) of MVO's mean forecast variance. The factor
 and specific volatility components were #pct(mv-risk.factor_vol) and
@@ -277,33 +285,22 @@ closely, with annual tracking error of #pct(find(against, "", rp).at("Tracking e
 *Trading constraints.* MVO carried frozen holdings in
 #mv-exec.MonthsWithFrozenHoldings months, with a maximum combined frozen
 weight of #pct(mv-exec.MaxFrozenWeight). The biggest executed weight was
-#pct(mv-exec.MaxExecutedWeight). All targets passed the 10% cap check. The
-immediate-exit control uses the identical target paths and per-side fees.
-Comparing that control to the main run isolates the effect of freezing under
-this execution model. MVO net annual return was
-#pct(records("execution_sensitivity").find(row => row.execution == "Immediate" and row.model == mvo).at("Annualized return"))
-under immediate execution and #pct(perf.at("Annualized return")) with freezing.
-At 50 bp, the Sharpe advantage is small and MVO has a deeper drawdown than 1/N.
+#pct(mv-exec.MaxExecutedWeight). All targets passed the 10% cap check.
+
 
 #grid-table(("Cost per side (bp)", "MVO net return", "1/N net return", "MVO Sharpe", "1/N Sharpe"),
   (1.25fr, 1fr, 1fr, .85fr, .85fr), cost-rows)
 
-*Style exposures and sample dependence.* The MVO active-return
-regression gives an annual contribution of 3.7 pp for liquidity and 3.0 pp
-for residual volatility. Both loadings are negative and both factor means
-are negative. The intercept contributes −5.7 pp. These are descriptive
-loadings on the realized factors. MVO gained 13.5 pp of annualized return
-over 1/N in 2021–2022 and lost 8.6 pp in 2023 through August 2024. The 2015
-surge came from the preselected stock pool and lifted both series. The
-cost and subperiod tables quantify how much of the full-sample ranking
-depends on these choices.
+*Style exposures.* The active-return regression uses realized calendar-month
+factors. The fitted contributions describe associations with the realized
+gross active returns.
 
 == Reproduction and limitations
 
 The locked pipeline and `manifest.json` record input SHA-256 hashes, the
-calendar, commands, and model selection. Key limitations: a single market
-industry prevents sector attribution; vendor restatement back-filling is
-undocumented (though April, August, and October release peaks match
-announcement timing); Model A uses a short early history while Model B
-estimates factors on a broader 800-stock universe; and results reflect
-2015–2024 close-price execution assumptions.
+calendar, commands, and model selection. The data lack vendor publication
+timestamps and restatement history. The daily simulation assumes inputs are
+available and orders are submitted before the auction cutoff. It cannot
+verify intraday submission times or detect late inputs. A single market
+industry prevents sector attribution. Model A has a shorter initial history
+than Model B, which fits factors on the broader 800-stock universe.

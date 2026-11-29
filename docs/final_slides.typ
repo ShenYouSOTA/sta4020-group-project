@@ -31,15 +31,20 @@ Monthly rebalancing from January 2015 to August 2024
 #slide-title[One stock pool for the main portfolio experiment]
 #grid(columns: (1fr, 1fr, 1fr), gutter: 25pt,
   [*Form the return signal* #linebreak() Penultimate trading close. Train on 72 completed labels and score the fixed pool.],
-  [*Update risk and rebalance* #linebreak() At the month-end close, update risk from data realized by that close and target eligible names.],
-  [*Measure the next month* #linebreak() Carry frozen positions and charge trading fees before booking subsequent total returns.],
+  [*Size the targets* #linebreak() Update risk and optimize with completed month-end data.],
+  if delayed [
+    *Trade the next month* #linebreak() Submit before the first trading day's closing-auction cutoff. Simulate fills at that close.
+  ] else [
+    *Measure the next month* #linebreak() Simulate month-end fills and book subsequent total returns.
+  ],
 )
 #v(22pt)
-The original FM selected the 50 names on December 30, 2014. The first portfolio
-formed at the next close. All main portfolio comparisons use the same roster and calendar.
+The original FM selected the 50 names on December 30, 2014.
+#if delayed [The first trades were scheduled for January 5, 2015, at the close.] else [The first portfolio formed at the December 31 close.]
+All main portfolio comparisons use the same roster and calendar.
 
 #v(13pt)
-#small[Five long-only, fully invested allocations. Eligible 1/N shares their execution and cost model.]
+#small[Five long-only allocation targets. Eligible 1/N shares their execution and cost model.]
 
 #pagebreak()
 // Saved Part 1 notebook tables, January 2015–August 2024.
@@ -145,7 +150,7 @@ formed at the next close. All main portfolio comparisons use the same roster and
 #v(19pt)
 - Model B used 800 names per monthly factor regression. The first forecast used 119 realized factor months versus 23 for A.
 - B was positive definite at every origin. Sample covariance had 27 rank-deficient months.
-- B had lower QLIKE than A. Ledoit–Wolf was closest on 1/N volatility and had the highest MVO Sharpe among these risk inputs.
+- The four risk forecasts are evaluated against the same realized 1/N portfolio.
 
 #pagebreak()
 #slide-title[Allocation depends on risk aversion and execution]
@@ -162,11 +167,11 @@ formed at the next close. All main portfolio comparisons use the same roster and
   (1fr, 1fr, 1.2fr, 1.35fr), sensitivity)
 #v(19pt)
 - Targets hold at most 10% per name. Frozen holdings can drift above the cap.
-- Fees use actual buy and sell notionals. The cash budget covers every fee before the next month's return.
-- 300330.SZ exits at the May 2023 origin under a marked liquidation assumption.
+- Fees use actual buy and sell notionals. Blocked orders can leave cash under delayed execution.
+- Any remaining 300330.SZ position uses a marked settlement after the May 2023 decision.
 
 #pagebreak()
-#slide-title[Mean–variance led on net return and Sharpe]
+#slide-title[Net performance across the five portfolios]
 #grid(columns: (1fr, 1.14fr), gutter: 30pt, align: horizon,
   text(19pt, grid-table(("Strategy", "CAGR", "Vol.", "Sharpe", "Max DD"),
     (2.15fr, 1fr, .95fr, 1.1fr, 1.05fr), performance-rows)),
@@ -180,29 +185,27 @@ The annual arithmetic active return interval was #pp(gap.annual_net_gap_ci_low)
 to #pp(gap.annual_net_gap_ci_high) using a paired block bootstrap.
 
 #pagebreak()
-#slide-title[Forecast tilts helped and execution ate into the gain]
+#slide-title[Sources of active return and portfolio risk]
 #let risk-split = find(records("risk_decomposition"), "model", mvo)
 #grid(columns: (1fr, 1fr), gutter: 33pt,
  [*Return attribution* #linebreak() MVO's forecast tilt contributed #pp(gap.signal_annualized) per year.
-  Forecast errors contributed #pp(gap.timing_annualized). Additional trading cost
+  The remaining gross gap was #pp(gap.timing_annualized). Additional trading cost
   reduced the active mean by #pp(gap.incremental_cost_drag).],
- [*Risk attribution* #linebreak() Common factors account for #pct(risk-split.factor_variance_share) of predicted MVO variance.
-  Negative liquidity and residual-volatility loadings had the largest positive fitted contributions.],
+ [*Risk attribution* #linebreak() Common factors account for #pct(risk-split.factor_variance_share) of predicted MVO variance.],
 )
 #v(27pt)
-The 2021–2022 MVO advantage reversed in 2023 through August 2024. At 50 bp per
-side, the Sharpe advantage over 1/N was small.
+The cost sweep applies the same execution rule at each fee level.
 #v(10pt)
 #small[The variance and realized style decompositions use the same executed weights as the performance evaluation.]
 
 #pagebreak()
 #slide-title[What the evidence supports]
 - The original FM was a better ranking signal than trailing historical means.
-- Model B supports style attribution, while simpler covariances yielded higher FM portfolio Sharpe.
-- MVO led on net Sharpe, though benchmark tests and cost sensitivity show limited persistence.
+- Model B also gives a breakdown of common and stock-specific risk.
+- Paired tests and the cost sweep quantify uncertainty in MVO's advantage over 1/N.
 
 #v(14pt)
-#small[Fixed 50-stock pool; undocumented vendor restatement history; close-price execution assumptions.]
+#small[Fixed 50-stock pool. Vendor publication and restatement timestamps are unavailable.]
 #v(17pt)
 #grid-table(("Part", "Section", "Primary member and contribution"),
   (.7fr, 1.28fr, 2fr), team)

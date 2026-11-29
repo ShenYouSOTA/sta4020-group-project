@@ -21,7 +21,8 @@ from ..shared.contracts import DATE
 
 
 def decompose(weights: pd.DataFrame, expected: pd.DataFrame, realised: pd.DataFrame,
-              mapping: pd.Series, *, benchmark_weights: pd.DataFrame | None = None) -> pd.DataFrame:
+              mapping: pd.Series, *, benchmark_weights: pd.DataFrame | None = None,
+              gross_returns: tuple[pd.Series, pd.Series] | None = None) -> pd.DataFrame:
     """Per-month gap decomposition for one model."""
     assets = list(realised.columns)
     rows = []
@@ -35,17 +36,22 @@ def decompose(weights: pd.DataFrame, expected: pd.DataFrame, realised: pd.DataFr
         if benchmark_weights is not None:
             equal = benchmark_weights.loc[origin, assets].to_numpy(dtype=float)
         eligible = equal > 0
+        if not eligible.any():
+            eligible = np.ones(len(assets), dtype=bool)
         tilt = w - equal
         mu_centred = mu - mu[eligible].mean()
-        r_centred = r - r[eligible].mean()
+        portfolio, benchmark = (float(w @ r), float(equal @ r)) if gross_returns is None else (
+            float(gross_returns[0].loc[target]), float(gross_returns[1].loc[target]))
+        gap = portfolio - benchmark
+        signal = float(tilt @ mu_centred)
         rows.append({
             "origin": origin,
             "realised_date": target,
-            "portfolio": float(w @ r),
-            "benchmark": float(equal @ r),
-            "gap": float(tilt @ r_centred),
-            "signal": float(tilt @ mu_centred),
-            "timing": float(tilt @ (r_centred - mu_centred)),
+            "portfolio": portfolio,
+            "benchmark": benchmark,
+            "gap": gap,
+            "signal": signal,
+            "timing": gap - signal,
             "forecast_dispersion": float(mu[eligible].std(ddof=1)),
             "realised_dispersion": float(r[eligible].std(ddof=1)),
         })
@@ -87,12 +93,12 @@ def weight_diagnostics(weights: pd.DataFrame, expected: pd.DataFrame,
     previous = None
     for origin in weights.index:
         w = weights.loc[origin].reindex(assets).to_numpy(dtype=float)
-        share = w / w.sum()
+        share = w / w.sum() if w.sum() else w
         hhi = float((share ** 2).sum())
         record = {
             "origin": origin,
             "hhi": hhi,
-            "effective_n": 1.0 / hhi,
+            "effective_n": 1.0 / hhi if hhi else 0.0,
             "max_weight": float(share.max()),
             "non_zero": int((share > 1e-9).sum()),
             "turnover": float(0.5 * np.abs(share - previous).sum()) if previous is not None else float("nan"),

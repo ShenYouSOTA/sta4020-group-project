@@ -183,12 +183,12 @@ uv run --locked --extra risk sta4020-build-risk --method broad-factor --output a
 # Part 3：构建组合权重
 uv run python part3_portfolio/Part3.py \
   --covariance artifacts/part2/run1.csv \
-  --max-weight 0.10 \
+  --max-weight 0.10 --weights-only --risk-free-data data/risk_free.csv \
   --output-dir artifacts/part3/run1
 
 # Part 4：校验与评估（传入 --cost-sweep '' 可跳过 0/10/30/50 bp 敏感性表）
 uv run sta4020-check-artifacts --weights artifacts/part3/run1/Portfolio_Weights.csv
-uv run sta4020-evaluate --tag run1 --cost-bps 10 --freeze-suspensions \
+uv run --extra final sta4020-evaluate --tag run1 --cost-bps 10 --next-month-close \
   --weights artifacts/part3/run1/Portfolio_Weights.csv
 ```
 
@@ -204,13 +204,13 @@ uv run sta4020-evaluate --tag run1 --cost-bps 10 --freeze-suspensions \
 
 ## 待办与已知问题（TODO）
 
-按优先级记录最新代码与回测审计发现的问题（固定权重与标记下，Part 4 执行层已通过 6 截点 [Freqtrade 风格切片重放](https://www.freqtrade.io/en/stable/lookahead-analysis/)，99 项测试全部通过）：
+记录最新实现和仍需核查的回测问题。
 
-- [ ] **P1 · 消除跨 Part 2–4 的同收盘前视**（[broad_risk.py](src/sta4020_project/part2/broad_risk.py)、[Part3.py](part3_portfolio/Part3.py)、[backtest.py](src/sta4020_project/part4/backtest.py)）：Part 1 信号在倒数第二个交易日收盘生成（训练标签最晚到上月），但最终 B 协方差纳入了当月完整因子收益、残差收益与月末风格暴露，同时假设按同一个月末收盘价成交。在共同 115 个月仅将 B 协方差滞后一月，MVO 净 Sharpe 从 `0.3820` 升至 `0.4177`。需在策略与 `1/N` 上统一落地一条可验证规则：保留月末收盘成交则将全部优化输入冻结在下单截止前（参考 [Backtrader 成交规则](https://www.backtrader.com/docu/order-creation-execution/order-creation-execution/)、[LEAN 收盘竞价单](https://www.quantconnect.com/docs/v2/writing-algorithms/trading-and-orders/order-types/market-on-close-orders)），或推迟成交并从实际成交端点重算收益。
-- [ ] **P1 · 将有效执行收盘报价纳入成交验证**（[tradability.py](src/sta4020_project/shared/tradability.py)、[backtest.py](src/sta4020_project/part4/backtest.py)）：当前执行掩码仅依赖供应商标记，且无法确认月底停牌/黑名单何时对策略可见。`2021-10-29` `300354.SZ` 缺失收盘报价，Black–Litterman 仍从零建仓至 `4.17%`（GMV 从约 `1.07%` 加仓至 `6.93%`），随后计入的 `+34.49%` 精确等于 11 月末相对 `10-28` 旧报价的涨幅；单独加入缺价冻结后，Black–Litterman 净 Sharpe 从 `0.2853` 降至 `0.2829`。需将估值沿用旧价与成交报价验证解耦（参考 [LEAN 成交模型](https://www.quantconnect.com/docs/v2/writing-algorithms/reality-modeling/trade-fills/key-concepts)），对策略与 `1/N` 统一应用并重跑受影响结果。
+- [x] **月末决策与成交分离**。正式流水线使用当月完整数据定权重，在次月首个交易日收盘模拟成交，并按新旧持仓分段核算自然月收益。冻结目标权重后，在次月首个交易日的收盘集合竞价下单截止前提交订单。日频回测假设月末输入在下单前已发布，且订单按时提交。见[下单时间规则](docs/FINAL_EXPERIMENT_DESIGN.md#order-timing)。
+- [x] **成交须有当日有效报价**。策略和 1/N 共用成交规则。缺价持仓可沿用估值，缺价订单留在原仓或现金。见[执行日历](src/sta4020_project/shared/execution_calendar.py)与[测试](tests/test_delayed_execution.py)。
 - [x] **P1 · 保护已完成的报告目录**。共用的评估入口与报告写入层会拒绝覆盖包含 `manifest.json` 的目录。 [保护逻辑](src/sta4020_project/part4/report.py) · [回归测试](tests/test_report.py)
 - [ ] **P2 · 最大回撤补齐期初净值（`1.0`）**（[metrics.py](src/sta4020_project/part4/metrics.py)、[Part3.py](part3_portfolio/Part3.py)）：当前 `[-20%, +10%]` 会算得 `0%` 而非 `-20%`。六条全期净收益路径的最大回撤恰好未受影响，但 2021 年 MVO 分段回撤需从 `-5.15%` 修正为 `-9.50%`。
 - [ ] **P2 · 将严格次月日期校验下沉至共享契约**（[contracts.py](src/sta4020_project/shared/contracts.py)、[Part3.py](part3_portfolio/Part3.py)、[final.py](src/sta4020_project/pipeline/final.py)）：若缺失 2 月收益，1 月末和 2 月末预测都会映射到 3 月末，通用 `audit` 仍返回 `PASS`，Part 3 会写出重复实现日期，Part 4 到模拟末期才报错。需将 `final.py` 的连续次月校验迁移至 `contracts.py` 供各入口共用。
-- [ ] **P2 · 让 `FinalExperimentConfig` 实际驱动下游计算并修正复现命令**（[config.py](src/sta4020_project/shared/config.py)、[final.py](src/sta4020_project/pipeline/final.py)）：`manifest.json` 记录了 `part1`、`part2`、`bl_tau` 与 `cost_sweep`，但修改这些字段目前不会改变对应计算（默认值与当前常量一致）；此外清单里的复现命令复用了已占用的原 `--tag`，且遗漏显式传入的 `--descriptors`。
+- [ ] **P2 · 让 `FinalExperimentConfig` 实际驱动下游计算**。配置中的 `part1`、`part2`、`bl_tau` 与 `cost_sweep` 仍需接入对应计算。
 - [ ] **P2 · 将切片前视重放扩展至上游全链路**（[features.py](src/sta4020_project/part1/features.py)、[broad_risk.py](src/sta4020_project/part2/broad_risk.py)、[Part3.py](part3_portfolio/Part3.py)）：将 Part 4 的 6 截点未来收益替换重放检查扩展到上游特征、协方差与权重生成。
 - [ ] **实验设计 · 区分模型选择期与最终评估期，并核查财务重述**（[final.py](src/sta4020_project/pipeline/final.py)、[final_report.typ](docs/final_report.typ)）：流程在同一 116 个月内同时完成扩展模型筛选与最终表现报告，且一月滞后无法排除供应商历史财报重述回填（参考 [CFA Institute 投资模型验证](https://rpc.cfainstitute.org/-/media/documents/article/rf-brief/investment-model-validation.pdf)）。应将当前结果表述为模型比较与选择证据，或另留未参与选择的评估期。

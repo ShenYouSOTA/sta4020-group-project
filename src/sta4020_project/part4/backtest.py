@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import brentq
 
+from ..shared.execution_calendar import CloseExecution
 from . import metrics as metric
 
 
@@ -18,6 +19,7 @@ class ExecutionMode(StrEnum):
     LEGACY_HALF_L1 = "legacy_half_l1"
     IMMEDIATE_PER_SIDE = "immediate_per_side"
     FROZEN_PER_SIDE = "frozen_per_side"
+    NEXT_MONTH_CLOSE = "next_month_close"
 
 
 @dataclass
@@ -30,6 +32,7 @@ class BacktestResult:
     costs: pd.Series
     turnovers: pd.Series
     weights: pd.DataFrame
+    execution: pd.DataFrame | None = None
 
     def metrics(self, risk_free=0.0, periods_per_year: int = 12) -> dict:
         values = metric.summary(self.returns, risk_free=risk_free, periods_per_year=periods_per_year)
@@ -74,12 +77,96 @@ def _resolve_execution_mode(
     return ExecutionMode.FROZEN_PER_SIDE if suspensions is not None else ExecutionMode.LEGACY_HALF_L1
 
 
+def _delayed_rebalance(target, previous, blocked, buy_blocked, cost_rate):
+    """Reserve cash for unfilled targets and fund fees from available cash."""
+    frozen = np.where(blocked, previous, 0.0)
+    budget = max(0.0, 1.0 - frozen.sum())
+    fill_target = np.where(blocked, 0.0, target)
+    ceilings = np.where(buy_blocked & ~blocked, previous, np.inf)
+
+    def holdings(fee):
+        return frozen + np.minimum(fill_target * (budget - fee), ceilings)
+
+    def turnover(fee):
+        return np.abs(holdings(fee) - previous).sum()
+
+    fee = brentq(lambda value: value - cost_rate * turnover(value), 0, budget, xtol=1e-14)
+    return holdings(fee), turnover(fee), fee
+
+
+def run_close_backtest(weights: pd.DataFrame, execution: CloseExecution, *,
+                       name: str = "", cost_bps: float = 0.0) -> BacktestResult:
+    """Mark old holdings to the execution close, then carry the new holdings to month-end."""
+    if not 0 <= cost_bps < 10_000:
+        raise ValueError("per-side transaction cost must be in [0, 10000) bp")
+    assets = execution.before_growth.columns
+    origins = execution.dates.index
+    weights = weights.reindex(columns=assets)
+    if not weights.index.equals(origins):
+        raise ValueError("target weights must cover the execution calendar")
+    stock = np.zeros(len(assets))
+    cash = 1.0
+    rows, executed = [], []
+    for origin, target in weights.iterrows():
+        target = target.to_numpy(dtype=float)
+        if not np.isfinite(target).all() or (target < 0).any() or abs(target.sum() - 1.0) > 1e-6:
+            raise ValueError(f"{origin.date()}: invalid target weights")
+        before = execution.before_growth.loc[origin].to_numpy()
+        after = execution.after_growth.loc[origin].to_numpy()
+        if (np.isnan(before) & (stock > 0)).any():
+            raise ValueError(f"{origin.date()}: missing valuation for an existing position")
+        marked = stock * np.where(np.isnan(before), 1.0, before)
+        pre_nav = marked.sum() + cash
+
+        # The documented delisting proxy is a cash settlement, outside market turnover.
+        settlement = execution.settlement.loc[origin].to_numpy()
+        settled = marked[settlement].sum()
+        marked[settlement] = 0.0
+        previous = marked / pre_nav
+        blocked = execution.blocked.loc[origin].to_numpy()
+        buy_blocked = execution.buy_blocked.loc[origin].to_numpy()
+        holdings, traded, fee = _delayed_rebalance(
+            target, previous, blocked, buy_blocked, cost_bps / 1e4)
+        if (np.isnan(after) & (holdings > 0)).any():
+            raise ValueError(f"{origin.date()}: missing valuation for an executed position")
+        realised = np.where(np.isnan(after), 1.0, after)
+        post_nav = 1.0 - fee
+        cash_value = max(0.0, post_nav - holdings.sum())
+        end_values = holdings * realised
+        end_nav = end_values.sum() + cash_value
+        if not end_nav > 0:
+            raise ValueError(f"{origin.date()}: portfolio wealth exhausted")
+        stock, cash = end_values / end_nav, cash_value / end_nav
+        executed.append(holdings / post_nav)
+        rows.append({
+            "pre_trade_return": pre_nav - 1.0,
+            "post_trade_return": end_nav / post_nav - 1.0,
+            "gross": pre_nav * end_nav / post_nav - 1.0,
+            "net": pre_nav * end_nav - 1.0,
+            "cost": fee,
+            "turnover": traded,
+            "cash_weight": cash_value / post_nav,
+            "settlement_weight": settled / pre_nav,
+        })
+    ledger = pd.DataFrame(rows, index=origins).join(execution.dates)
+    monthly = ledger.set_index("RealisationMonth").rename_axis("realised_date")
+    return BacktestResult(
+        name or "portfolio", monthly["net"], monthly["gross"], monthly["cost"],
+        ledger["turnover"], pd.DataFrame(executed, index=origins, columns=assets), ledger,
+    )
+
+
 def run_backtest(weights: pd.DataFrame, realised: pd.DataFrame, mapping: pd.Series,
                  *, name: str = "", cost_bps: float = 0.0,
                  suspensions: pd.DataFrame | None = None,
-                 execution_mode: ExecutionMode | None = None) -> BacktestResult:
+                 execution_mode: ExecutionMode | None = None,
+                 close_execution: CloseExecution | None = None) -> BacktestResult:
     """Simulate one weight path."""
     mode = _resolve_execution_mode(execution_mode, suspensions)
+    if mode == ExecutionMode.NEXT_MONTH_CLOSE:
+        if close_execution is None:
+            raise ValueError("next-month close execution requires daily close inputs")
+        return run_close_backtest(weights, close_execution, name=name, cost_bps=cost_bps)
     assets = list(realised.columns)
     weights = weights.reindex(columns=assets).sort_index()
     no_blocks = np.zeros(len(assets), dtype=bool)
@@ -155,25 +242,19 @@ def run_models(weight_panels: dict[str, pd.DataFrame], realised: pd.DataFrame, m
                *, cost_bps: float = 0.0, benchmark: str = "1/N",
                eligibility: pd.DataFrame | None = None,
                suspensions: pd.DataFrame | None = None,
-               execution_mode: ExecutionMode | None = None) -> dict[str, BacktestResult]:
+               execution_mode: ExecutionMode | None = None,
+               close_execution: CloseExecution | None = None) -> dict[str, BacktestResult]:
     """Backtest every model in the Part 3 weight file plus the 1/N benchmark."""
-    results = {
-        name: run_backtest(
-            panel, realised, mapping, name=name, cost_bps=cost_bps,
-            suspensions=suspensions, execution_mode=execution_mode,
-        )
-        for name, panel in weight_panels.items()
-    }
     origins = pd.DatetimeIndex(sorted(set().union(*(panel.index for panel in weight_panels.values()))))
     benchmark_weights = equal_weight(origins, list(realised.columns))
     if eligibility is not None:
         eligible = eligibility.loc[origins, realised.columns]
         benchmark_weights = eligible.div(eligible.sum(axis=1), axis=0)
-    results[benchmark] = run_backtest(
-        benchmark_weights, realised, mapping, name=benchmark, cost_bps=cost_bps,
-        suspensions=suspensions, execution_mode=execution_mode,
-    )
-    return results
+    panels = {**weight_panels, benchmark: benchmark_weights}
+    return {name: run_backtest(panel, realised, mapping, name=name, cost_bps=cost_bps,
+                               suspensions=suspensions, execution_mode=execution_mode,
+                               close_execution=close_execution)
+            for name, panel in panels.items()}
 
 
 def subperiod_performance(result: BacktestResult, windows: dict[str, tuple[str, str]],

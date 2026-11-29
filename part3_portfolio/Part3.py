@@ -240,7 +240,8 @@ def build_portfolios(expected: pd.DataFrame, actual: pd.DataFrame,
                      max_weight: float | None = MAX_WEIGHT,
                      eligibility: pd.DataFrame | None = None,
                      market_caps: pd.DataFrame | None = None,
-                     origin_risk_free: pd.Series | float = 0.0):
+                     origin_risk_free: pd.Series | float = 0.0,
+                     weights_only: bool = False):
     assets = sorted(set(expected.columns) & set(actual.columns))
     if len(assets) < 20:
         raise ValueError(f"at least 20 risky assets are required, got {len(assets)}")
@@ -312,6 +313,8 @@ def build_portfolios(expected: pd.DataFrame, actual: pd.DataFrame,
                         "Date": date, "Model": model, "Asset": asset, "Weight": float(weight),
                     })
 
+            if weights_only:
+                continue
             future_dates = actual.index[actual.index > date]
             if len(future_dates) == 0:
                 continue
@@ -338,23 +341,25 @@ def build_portfolios(expected: pd.DataFrame, actual: pd.DataFrame,
         columns=["Date", "Model", "Expected_Return", "Expected_Volatility"],
     )
 
-    if returns_df.empty:
+    if returns_df.empty and not weights_only:
         raise ValueError("no realised portfolio returns were generated")
 
     return weights_df, returns_df, forecasts_df
 
 
 def write_outputs(output_dir: Path, weights_df: pd.DataFrame,
-                  returns_df: pd.DataFrame, forecasts_df: pd.DataFrame) -> dict[str, Path]:
+                  returns_df: pd.DataFrame, forecasts_df: pd.DataFrame, *,
+                  weights_only: bool = False) -> dict[str, Path]:
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     written = {
         "weights": output_dir / "Portfolio_Weights.csv",
-        "oos_returns": output_dir / "OOS_Portfolio_Returns.csv",
         "forecast_metrics": output_dir / "Forecast_Portfolio_Metrics.csv",
     }
     weights_df.to_csv(written["weights"], index=False)
-    returns_df.to_csv(written["oos_returns"], index=False)
+    if not weights_only:
+        written["oos_returns"] = output_dir / "OOS_Portfolio_Returns.csv"
+        returns_df.to_csv(written["oos_returns"], index=False)
     forecasts_df.to_csv(written["forecast_metrics"], index=False)
     return written
 
@@ -374,6 +379,7 @@ def run_part3(
     eligibility: pd.DataFrame | None = None,
     market_caps: pd.DataFrame | None = None,
     origin_risk_free: pd.Series | float | None = None,
+    weights_only: bool = False,
 ) -> dict[str, Path]:
     """In-process entry point that preserves the exact Part 3 CSV output contract."""
     expected = load_panel(expected_path, "expected returns")
@@ -400,8 +406,9 @@ def run_part3(
         eligibility=eligibility,
         market_caps=market_caps,
         origin_risk_free=origin_risk_free,
+        weights_only=weights_only,
     )
-    written = write_outputs(output_dir, weights_df, returns_df, forecasts_df)
+    written = write_outputs(output_dir, weights_df, returns_df, forecasts_df, weights_only=weights_only)
     if eligibility is not None:
         dropped = len(assets) - eligibility.sum(axis=1)
         diag_path = Path(output_dir) / "Tradability_Diagnostics.csv"
@@ -442,6 +449,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="annualisation factor for the console summary")
     parser.add_argument("--risk-free-rate", type=float, default=RISK_FREE_RATE,
                         help="per-period risk-free rate for the console summary")
+    parser.add_argument("--weights-only", action="store_true",
+                        help="publish targets and forecasts; Part 4 simulates actual holdings and returns")
     return parser
 
 
@@ -481,6 +490,7 @@ def main(argv=None) -> int:
             risk_aversion=arguments.risk_aversion,
             max_weight=arguments.max_weight,
             eligibility=eligibility, market_caps=market_caps, origin_risk_free=origin_risk_free,
+            weights_only=arguments.weights_only,
         )
     except (ValueError, FileNotFoundError) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -498,10 +508,12 @@ def main(argv=None) -> int:
         )
         for model, group in returns_df.groupby("Model")
     }).T
-    print("\nUncosted summary (sanity check; formal metrics live in Part 4):")
-    print(summary.round(4).to_string())
+    if not arguments.weights_only:
+        print("\nUncosted summary (sanity check; formal metrics live in Part 4):")
+        print(summary.round(4).to_string())
 
-    written = write_outputs(arguments.output_dir, weights_df, returns_df, forecasts_df)
+    written = write_outputs(arguments.output_dir, weights_df, returns_df, forecasts_df,
+                            weights_only=arguments.weights_only)
     if eligibility is not None:
         dropped.rename("Excluded_Assets").rename_axis("Date").to_csv(
             arguments.output_dir / "Tradability_Diagnostics.csv"

@@ -2,6 +2,7 @@
 #let tables = final-dir + "tables/"
 #let selection = json(final-dir + "model_selection.json")
 #let manifest = json(final-dir + "manifest.json")
+#let delayed = manifest.at("execution", default: (:)).at("mode", default: "") == "next_month_close"
 #let mvo = "Mean-Variance Optimization"
 #let bl = "Black-Litterman"
 #let gmv = "Global Minimum Variance"

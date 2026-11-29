@@ -9,6 +9,7 @@ import pandas as pd
 
 from ..shared import contracts
 from ..shared.contracts import Paths
+from ..shared.execution_calendar import CloseExecution, load_close_execution
 from ..shared.market_data import monthly_risk_free
 from ..shared.tradability import load_eligibility, load_suspensions
 from . import attribution as attribution_module
@@ -23,13 +24,15 @@ def cost_sensitivity(panels: dict[str, pd.DataFrame], realised: pd.DataFrame,
                      periods_per_year: int = 12, benchmark: str = BENCHMARK,
                      eligibility: pd.DataFrame | None = None,
                      suspensions: pd.DataFrame | None = None,
-                     execution_mode: ExecutionMode | None = None) -> pd.DataFrame:
+                     execution_mode: ExecutionMode | None = None,
+                     close_execution: CloseExecution | None = None) -> pd.DataFrame:
     """Metrics for every model at every cost level, as a tidy long table."""
     rows = []
     for level in levels:
         results = run_models(
             panels, realised, mapping, cost_bps=level, benchmark=benchmark,
             eligibility=eligibility, suspensions=suspensions, execution_mode=execution_mode,
+            close_execution=close_execution,
         )
         for name, result in results.items():
             values = result.metrics(risk_free=risk_free, periods_per_year=periods_per_year)
@@ -50,7 +53,8 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
              make_figures: bool = True, windows: dict | None = None,
              cost_levels=None, weights_label: str | None = None,
              tradability_data: Path | None = None, freeze_suspensions: bool = False,
-             per_side_cost: bool = False) -> dict:
+             per_side_cost: bool = False, next_month_close: bool = False,
+             close_execution: CloseExecution | None = None) -> dict:
     """Run the full Part 4 evaluation and return the written paths."""
     out_dir = Path(out_dir)
     report_module.reject_finalized_report(out_dir)
@@ -76,9 +80,18 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
         if eligibility is not None and (panel.where(~eligibility).abs() > 1e-10).any().any():
             raise ValueError(f"{name}: nonzero weights on ineligible assets")
 
-    if freeze_suspensions and tradability_data is None:
+    if (freeze_suspensions or next_month_close) and tradability_data is None:
         raise ValueError("frozen execution requires tradability data")
-    if freeze_suspensions:
+    if next_month_close:
+        if freeze_suspensions or per_side_cost:
+            raise ValueError("select only one execution mode")
+        execution_mode = ExecutionMode.NEXT_MONTH_CLOSE
+        close_execution = close_execution or load_close_execution(tradability_data, expected.index, assets)
+        execution_mapping = close_execution.dates["RealisationMonth"]
+        if not execution_mapping.index.equals(mapping.index) or not execution_mapping.equals(mapping):
+            raise ValueError("monthly returns must cover each next calendar month")
+        suspensions = close_execution.blocked & ~close_execution.settlement
+    elif freeze_suspensions:
         execution_mode = ExecutionMode.FROZEN_PER_SIDE
         suspensions = load_suspensions(tradability_data, expected.index, assets)
     elif per_side_cost:
@@ -92,6 +105,7 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
     results = run_models(
         panels, actual, mapping, cost_bps=cost_bps, benchmark=BENCHMARK,
         eligibility=eligibility, suspensions=suspensions, execution_mode=execution_mode,
+        close_execution=close_execution,
     )
 
     attribution_tables = {}
@@ -99,7 +113,9 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
     for name in panels:
         panel = results[name].weights
         decomposition = attribution_module.decompose(
-            panel, expected, actual, mapping, benchmark_weights=results[BENCHMARK].weights
+            panel, expected, actual, mapping, benchmark_weights=results[BENCHMARK].weights,
+            gross_returns=(results[name].gross_returns, results[BENCHMARK].gross_returns)
+            if next_month_close else None,
         )
         summary = attribution_module.summarise(decomposition)
         frame = pd.DataFrame([summary])
@@ -115,6 +131,7 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
     realised_dates = pd.DatetimeIndex(mapping.to_numpy())
     execution_labels = {
         ExecutionMode.FROZEN_PER_SIDE: "frozen suspended holdings, per-side cash-funded cost",
+        ExecutionMode.NEXT_MONTH_CLOSE: "next month's first trading close, per-side cash-funded cost",
         ExecutionMode.IMMEDIATE_PER_SIDE: "immediate targets, per-side cash-funded cost",
         ExecutionMode.LEGACY_HALF_L1: "immediate targets, half-L1 turnover cost after inception",
     }
@@ -132,18 +149,24 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
     }
     if tradability_data is not None:
         config["tradability data"] = _display_path(tradability_data)
+    if next_month_close:
+        config["realised returns"] = _display_path(tradability_data / "price.h5")
+        config["monthly forecast labels"] = _display_path(actual_path)
+        config["cash"] = "Uninvested cash earns zero. Missing closes are carried for valuation only."
+        config["data availability"] = "Monthly inputs are assumed available before execution; publication timestamps are unavailable."
     sensitivity = None
     if cost_levels:
         sensitivity = cost_sensitivity(
             panels, actual, mapping, cost_levels, risk_free=risk_free,
             eligibility=eligibility, suspensions=suspensions, execution_mode=execution_mode,
+            close_execution=close_execution,
         )
     written = report_module.write_report(
         results, BENCHMARK, out_dir, risk_free=risk_free, attribution_tables=attribution_tables,
         diagnostics=diagnostics, config=config, make_figures=make_figures,
         sensitivity=sensitivity)
 
-    if execution_mode in (ExecutionMode.FROZEN_PER_SIDE, ExecutionMode.IMMEDIATE_PER_SIDE):
+    if execution_mode != ExecutionMode.LEGACY_HALF_L1:
         execution_rows = []
         frozen_mask = (
             suspensions
@@ -160,6 +183,13 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
                 "MaxExecutedWeight": result.weights.max().max(),
             })
         pd.DataFrame(execution_rows).to_csv(out_dir / "tables" / "execution.csv", index=False)
+    if next_month_close:
+        close_execution.dates.to_csv(out_dir / "tables" / "execution_calendar.csv", index_label="Date")
+        pd.DataFrame({name: result.gross_returns for name, result in results.items()}).to_csv(
+            out_dir / "tables" / "gross_returns.csv")
+        for name, result in results.items():
+            result.execution.to_csv(out_dir / "tables" / f"execution_{name.replace('/', '_')}.csv",
+                                    index_label="Date")
 
     subperiod_dir = out_dir / "tables" / "subperiods"
     subperiod_dir.mkdir(parents=True, exist_ok=True)
@@ -196,13 +226,15 @@ def build_parser() -> argparse.ArgumentParser:
                         help="comma separated one-way cost levels in bp for the sensitivity table; empty disables it")
     execution = parser.add_mutually_exclusive_group()
     execution.add_argument("--freeze-suspensions", action="store_true")
+    execution.add_argument("--next-month-close", action="store_true",
+                           help="rebalance at the next month's first trading close using daily quotes")
     execution.add_argument("--per-side-cost", action="store_true",
                            help="fund per-side buy and sell costs with immediate target execution")
     parser.add_argument("--no-figures", action="store_true")
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, close_execution: CloseExecution | None = None) -> int:
     arguments = build_parser().parse_args(argv)
     out_dir = arguments.out or (Paths().root / "part4_evaluation" / "reports" / arguments.tag)
     levels = [float(item) for item in arguments.cost_sweep.split(",") if item.strip()]
@@ -214,7 +246,8 @@ def main(argv: list[str] | None = None) -> int:
                        risk_free_path=arguments.risk_free, cost_bps=arguments.cost_bps,
                        make_figures=not arguments.no_figures, cost_levels=levels or None,
                        tradability_data=tradability_data, freeze_suspensions=arguments.freeze_suspensions,
-                       per_side_cost=arguments.per_side_cost)
+                       per_side_cost=arguments.per_side_cost, next_month_close=arguments.next_month_close,
+                       close_execution=close_execution)
     for label, path in written.items():
         print(f"{label}: {path}")
     return 0

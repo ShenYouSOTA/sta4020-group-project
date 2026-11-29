@@ -87,3 +87,11 @@ def test_part3_optimizers_and_dict_covariance_respect_constraints(tmp_path):
     np.testing.assert_allclose(sums.to_numpy(), 1.0, atol=1e-8)
     assert len(returns_df) == 2 * len(part3.MODELS)
     assert len(forecasts_df) == 2 * len(part3.MODELS)
+
+    targets, no_returns, forecasts = part3.build_portfolios(
+        expected, actual * float("nan"), cov_dict, risk_aversion=5.0,
+        max_weight=0.10, weights_only=True,
+    )
+    pd.testing.assert_frame_equal(targets, weights_df)
+    pd.testing.assert_frame_equal(forecasts, forecasts_df)
+    assert no_returns.empty

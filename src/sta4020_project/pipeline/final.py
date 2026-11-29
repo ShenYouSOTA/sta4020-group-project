@@ -25,6 +25,7 @@ from ..part4.diagnostics import (
 )
 from ..shared.config import FinalExperimentConfig
 from ..shared.contracts import Paths, read_covariance_panel, read_weights, read_wide, target_dates
+from ..shared.execution_calendar import load_close_execution
 from ..shared.market_data import monthly_panel, monthly_risk_free
 from ..shared.tradability import load_eligibility
 from . import checks
@@ -119,6 +120,7 @@ def run_final(
     expected, actual = read_wide(paths.expected_returns), read_wide(paths.actual_returns)
     targets = _validate_calendar(expected, actual)
     assets = sorted(set(expected.columns) & set(actual.columns))
+    close_execution = load_close_execution(data, expected.index, assets)
 
     # Preload shared read-only frames once across all Part 3 allocations.
     part3 = load_part3_module(root)
@@ -147,7 +149,6 @@ def run_final(
         final: bool = False,
         reuse_weights: Path | None = None,
         copy_to_final_dir: bool = False,
-        frozen: bool = True,
     ) -> tuple[Path, Path]:
         print(f"Running {name}", flush=True)
         weights_dir = allocation_dir if final else allocation_dir / "experiments" / name
@@ -158,7 +159,6 @@ def run_final(
                 weights_dir.mkdir(parents=True, exist_ok=True)
                 for fname in (
                     "Portfolio_Weights.csv",
-                    "OOS_Portfolio_Returns.csv",
                     "Forecast_Portfolio_Metrics.csv",
                     "Tradability_Diagnostics.csv",
                 ):
@@ -173,6 +173,7 @@ def run_final(
                 "--covariance", str(covariance), "--tradability-data", str(data),
                 "--max-weight", str(cfg.part3.max_weight), "--risk-aversion", str(aversion),
                 "--risk-free-data", str(data / "risk_free.csv"), "--output-dir", str(weights_dir),
+                "--weights-only",
             ]
             if cap_prior:
                 cli_record.extend(["--market-caps", str(data / "mcap.pkl")])
@@ -190,17 +191,18 @@ def run_final(
                 eligibility=shared_eligibility,
                 market_caps=shared_mcap if cap_prior else None,
                 origin_risk_free=shared_rf,
+                weights_only=True,
             )
 
         eval_args = [
             "--expected", str(forecast), "--weights", str(weights), "--out", str(target),
             "--tradability-data", str(data), "--cost-bps", str(cfg.part4.cost_bps),
-            "--freeze-suspensions" if frozen else "--per-side-cost",
+            "--next-month-close",
         ]
         if not final:
             eval_args.extend(["--cost-sweep", "", "--no-figures"])
         commands.append(["sta4020-evaluate", *eval_args])
-        if cli.main(eval_args):
+        if cli.main(eval_args, close_execution=close_execution):
             raise ValueError(f"evaluation failed for {name}")
         return weights, target
 
@@ -246,11 +248,6 @@ def run_final(
         "final", chosen, broad, final=True,
         reuse_weights=forecast_weights[selected], copy_to_final_dir=True,
     )
-    _, immediate = allocate("immediate", chosen, broad, reuse_weights=weights, frozen=False)
-    pd.concat({"Frozen": table(report, "performance_summary"),
-               "Immediate": table(immediate, "performance_summary")},
-              names=["execution", "model"]).to_csv(output / "execution_sensitivity.csv")
-
     variants = []
     for aversion in cfg.part3.sensitivity_aversions:
         for prior in cfg.part3.sensitivity_priors:
@@ -294,9 +291,21 @@ def run_final(
         "assets": len(expected.columns),
         "strategies": allocations["Model"].nunique(),
         "cost_bps_per_side": cfg.part4.cost_bps,
+        "execution": {
+            "mode": "next_month_close",
+            "calendar": relative(output / "execution_calendar.csv"),
+            "prices": relative(data / "price.h5"),
+            "decision": "after the decision month's final trading close",
+            "fill": "next month's first trading close, subject to valid quote and trading flags",
+            "returns": "calendar-month mark-to-market with old holdings until execution",
+            "availability": "Vendor release times are unavailable; inputs dated through month-end are assumed available before execution.",
+        },
         "target_cap": cfg.part3.max_weight,
         "selected_forecast": selected,
-        "reproduce": ("uv run --locked --extra risk --extra final sta4020-run-final --tag " + shlex.quote(tag)),
+        "reproduce": shlex.join([
+            "uv", "run", "--locked", "--extra", "risk", "--extra", "final", "sta4020-run-final",
+            "--tag", tag + "-replay", *recorded_descriptor_args(descriptors_path),
+        ]),
         "command_note": "Run subcommands in the locked risk and final uv environment from the repository root.",
         "commands": [shlex.join(relative(arg) if arg.startswith(str(root) + "/") else arg
                                 for arg in command) for command in commands],

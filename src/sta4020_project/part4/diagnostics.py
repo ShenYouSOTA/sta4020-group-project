@@ -84,8 +84,12 @@ def executed(report, model: str, origins, assets) -> np.ndarray:
     if not weights.index.equals(origins) or set(weights.columns) != set(assets):
         raise ValueError(f"{model}: executed weights do not match the common calendar and assets")
     values = weights[assets].to_numpy()
-    if (values < -1e-10).any() or not np.allclose(values.sum(axis=1), 1.0, rtol=0, atol=1e-10):
-        raise ValueError(f"{model}: executed weights violate full investment or long-only constraints")
+    cash = 1.0 - values.sum(axis=1)
+    ledger = report / "tables" / f"execution_{model.replace('/', '_')}.csv"
+    expected_cash = pd.read_csv(ledger)["cash_weight"].to_numpy() if ledger.is_file() else 0.0
+    if ((values < -1e-10).any() or (cash < -1e-10).any()
+            or not np.allclose(cash, expected_cash, rtol=0, atol=1e-10)):
+        raise ValueError(f"{model}: executed stock and cash weights do not reconcile")
     return values
 
 
@@ -136,12 +140,13 @@ def risk_comparison(risk_runs, final_report, expected, actual, data, output) -> 
             "mean_predicted_stock_vol": np.sqrt(12 * np.nanmean(diagonal, axis=0)).mean(),
             "realized_stock_vol": np.nanstd(observations, axis=0, ddof=1).mean() * np.sqrt(12),
         })
+        gross = table(report, "gross_returns").loc[mapping.astype(str).tolist()]
         for model in table(report, "performance_summary").index:
             weights = executed(report, model, origins, assets)
             if model == BENCHMARK and not np.allclose(weights, reference, atol=1e-12):
                 raise ValueError(f"{method}: executed 1/N weights diverge from final reference path")
             variance = np.einsum("ti,tij,tj->t", weights, covariance, weights)
-            realised = (weights * outcomes).sum(axis=1)
+            realised = gross[model].to_numpy()
             rows.append({"method": method, "model": model, **calibration(variance, realised, rf)})
     pd.DataFrame(rows).to_csv(output / "risk_calibration.csv", index=False)
     pd.DataFrame(diagnostics).to_csv(output / "covariance_diagnostics.csv", index=False)
@@ -150,7 +155,6 @@ def risk_comparison(risk_runs, final_report, expected, actual, data, output) -> 
 def final_attribution(path, report, expected, actual, output) -> None:
     origins, assets = expected.index, expected.columns.tolist()
     mapping = target_dates(origins, actual.index)
-    outcomes = actual.loc[mapping, assets].to_numpy()
     with np.load(path.with_suffix(".components.npz")) as bundle:
         positions = pd.Index(bundle["assets"]).get_indexer(assets)
         if (positions < 0).any() or not np.array_equal(bundle["origins"], origins.to_numpy()):
@@ -165,7 +169,8 @@ def final_attribution(path, report, expected, actual, output) -> None:
     factors = raw_factors[["market", *style_names]]
     factor_matrix = factors.to_numpy()
     design = np.column_stack([np.ones(len(factors)), factor_matrix])
-    benchmark = (executed(report, BENCHMARK, origins, assets) * outcomes).sum(axis=1)
+    gross_returns = table(report, "gross_returns").loc[mapping.astype(str).tolist()]
+    benchmark = gross_returns[BENCHMARK].to_numpy()
     net = table(report, "oos_returns")
     summary, monthly, style, gaps = [], [], [], []
     for model in net:
@@ -183,7 +188,7 @@ def final_attribution(path, report, expected, actual, output) -> None:
                                      "factor_variance": common, "specific_variance": unique}))
         if model == BENCHMARK:
             continue
-        gross = (weights * outcomes).sum(axis=1)
+        gross = gross_returns[model].to_numpy()
         active = gross - benchmark
         fit, _, covariance = hac_regression(design, active)
         contributions = 12 * fit * np.r_[1, factor_matrix.mean(axis=0)]

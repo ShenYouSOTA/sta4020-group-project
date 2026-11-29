@@ -254,9 +254,13 @@ def write_report(results: dict[str, BacktestResult], benchmark: str, out_dir: Pa
               _markdown_table(comparison), ""]
 
     if attribution_tables:
+        split = ("the centered forecast tilt of executed positions and a residual covering "
+                 "realised returns, pre-trade holdings and cash."
+                 if any(result.execution is not None for result in results.values())
+                 else "the forecast tilt and the return from forecast errors.")
         lines += ["## Where the gap comes from", "",
                   "The gross return gap against the same 1/N benchmark splits into the "
-                  "forecast return on active weights and the return from forecast errors.", ""]
+                  + split, ""]
         combined = pd.concat(list(attribution_tables.values()))
         lines += [_markdown_table(combined), ""]
 
