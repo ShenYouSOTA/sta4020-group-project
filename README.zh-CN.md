@@ -10,26 +10,28 @@
 [![uv](https://img.shields.io/badge/env-uv-6e40c9)](https://docs.astral.sh/uv/)
 [![Typst](https://img.shields.io/badge/docs-Typst-239dad)](docs/final_report.typ)
 [![OOS Window](https://img.shields.io/badge/OOS-116%20个月%20%7C%2050%20只股票-2e7d32)](#核心结果)
-[![Tests](https://img.shields.io/badge/tests-99%20passed-2e7d32)](tests/)
+[![Tests](https://img.shields.io/badge/tests-109%20passed-2e7d32)](tests/)
 
-[报告与 PPT 预览](#报告与-ppt-预览) · [核心结果](#核心结果) · [项目架构](#项目架构) · [快速开始](#快速开始) · [复现期末实验](#复现期末实验) · [待办清单](#待办与已知问题todo)
+[报告与 PPT 预览](#报告与-ppt-预览) · [核心结果](#核心结果) · [金融市场假设](#核心金融市场假设) · [项目架构](#项目架构) · [快速开始](#快速开始) · [复现期末实验](#复现期末实验) · [待办清单](#待办与已知问题todo)
 
 </div>
 
 ---
 
-**香港中文大学（深圳）STA4020** 端到端月度量化权益研究流程，包含四个自治部分：预期收益预测（**Part 1**）、Barra 风格风险模型（**Part 2**）、约束投资组合构建（**Part 3**）以及样本外评估、统计检验与归因分析（**Part 4**）。
+**香港中文大学（深圳）STA4020** 端到端月度量化权益研究流程，包含四个自治部分：预期收益预测（**Part 1**）、Barra 风格风险模型（**Part 2**）、约束投资组合构建（**Part 3**）以及样本外肥尾评估、统计检验与归因分析（**Part 4**）。
 
 ## 报告与 PPT 预览
 
-点击下方缩略图或链接，可在 GitHub 中直接在线预览编译好的 PDF 报告与演示文稿：
+点击下方缩略图或链接，可在 GitHub 中直接在线预览编译好的 PDF 报告、演示文稿与项目规范：
 
-| 交付物 | 在线预览（PDF） | Typst 源码 | 说明 |
+| 交付物 | 在线预览 / 文档 | Typst 源码 | 说明 |
 | --- | --- | --- | --- |
-| **期末报告** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 完整 5 章，数据表与图表自动绑定 `manifest.json` |
-| **汇报 PPT** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | [final_slides.typ](docs/final_slides.typ) | 10 页 16:9 演示文稿，涵盖 Part 1–4 核心发现 |
-| **期末实验设计** | [FINAL_EXPERIMENT_DESIGN.md](docs/FINAL_EXPERIMENT_DESIGN.md) | — | 预登记模型筛选、风险对照与成交成本口径 |
+| **期末报告** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 完整 6 节（2,500–3,000 词），对齐[期末报告指南](docs/STA4020_Final_Report_Guideline_Fall2026.pdf)，绑定 `final-tail-evaluation`（`manifest.json`） |
+| **汇报 PPT** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | [final_slides.typ](docs/final_slides.typ) | 10 页 10 分钟 16:9 演示文稿，对齐[期末汇报指南](docs/STA4020_Final_Presentation_Guideline_Fall2026.pdf) |
+| **金融市场假设** | [MARKET_ASSUMPTIONS.zh-CN.md](docs/MARKET_ASSUMPTIONS.zh-CN.md) | — | Part 1–4 核心金融市场假设、建模决策与实证边界（[English](docs/MARKET_ASSUMPTIONS.md)） |
+| **期末实验设计** | [FINAL_EXPERIMENT_DESIGN.md](docs/FINAL_EXPERIMENT_DESIGN.md) | — | 预登记模型筛选、风险校准与次日收盘成交规则 |
 | **工程计划** | [PLAN.zh-CN.md](docs/PLAN.zh-CN.md) | — | 截止时间、CSV 产物契约、任务拆解与风险清单 |
+| **课程官方指南** | [报告指南](docs/STA4020_Final_Report_Guideline_Fall2026.pdf) · [汇报指南](docs/STA4020_Final_Presentation_Guideline_Fall2026.pdf) · [项目指南](docs/STA4020_Final_Project_Guideline_Fall2026.pdf) | — | STA4020 Fall 2026 官方项目、报告与汇报评分规范 |
 
 <table>
   <tr>
@@ -42,7 +44,7 @@
     </td>
     <td width="50%" align="center">
       <a href="docs/deliverables/Final_Slides.pdf">
-        <img src="docs/previews/slides_p8.png" alt="汇报 PPT 结果页预览" width="96%" />
+        <img src="docs/previews/slides_p6.png" alt="汇报 PPT 结果页预览" width="96%" />
       </a>
       <br />
       <strong><a href="docs/deliverables/Final_Slides.pdf">查看汇报 PPT（PDF）</a></strong>
@@ -82,20 +84,33 @@
 
 ## 核心结果
 
-覆盖 **116 个样本外实现月份**（2015-01 至 2024-08）、**50 只固定 A 股**、**10% 单股权重上限**、**单边 10 bp** 现金扣费及停牌冻结规则：
+采用规范结果 `final-tail-evaluation`，覆盖 **116 个样本外实现月份**（2015-01 至 2024-08）、**50 只固定 A 股**、**10% 单股权重上限**、**次月首个交易日收盘成交**、**单边 10 bp** 现金扣费及停牌冻结规则：
 
-| 策略 | 净年化收益 | 年化波动率 | 夏普比率 | 最大回撤 | 年化换手 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| **均值方差优化（MVO）** | **11.1%** | 36.4% | **0.408** | -49.3% | 7.91x |
-| **Black–Litterman** | 7.3% | **34.1%** | 0.315 | **-47.2%** | 4.13x |
-| **1/N（可交易等权基准）** | 7.3% | 34.4% | 0.315 | -50.5% | 1.01x |
-| **风险平价（Risk Parity）** | 7.0% | 34.3% | 0.307 | -50.3% | **0.89x** |
-| **全局最小方差（GMV）** | 4.2% | 34.4% | 0.230 | -49.7% | 3.41x |
-| **最大分散化** | -2.4% | 37.0% | 0.059 | -71.9% | 2.41x |
+| 策略 | 净年化收益 | 年化波动率 | 夏普比率 | 卡玛比率 | 最大回撤 | 月度 ES 95% | 年化换手 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **均值方差优化（MVO）** | **10.7%** | 36.0% | **0.398** | **0.205** | -52.0% | **19.7%** | 7.89x |
+| **1/N（可交易等权基准）** | 7.7% | 34.3% | 0.326 | 0.151 | -51.0% | 20.0% | 1.12x |
+| **风险平价（Risk Parity）** | 7.4% | 34.1% | 0.317 | 0.145 | -50.6% | 20.1% | **1.01x** |
+| **Black–Litterman** | 7.3% | **33.9%** | 0.316 | 0.154 | **-47.6%** | 20.5% | 4.15x |
+| **全局最小方差（GMV）** | 3.5% | 34.0% | 0.211 | 0.071 | -49.7% | 21.9% | 3.46x |
+| **最大分散化** | -3.1% | 37.2% | 0.041 | -0.041 | -74.2% | 21.5% | 2.48x |
+
+> **统计检验与换手惩罚敏感性：** MVO 相对 1/N 的点估计夏普优势在统计上并不显著，配对 6 个月分块自助法给出的夏普差 95% 置信区间为 `[-0.125, +0.267]`。为 MVO 引入 L1 换手惩罚（`c = 0.001`）可将年化换手率由 `7.89x` 降至 `6.16x`，同时将净夏普比率由 `0.398` 升至 `0.401`、卡玛比率由 `0.205` 升至 `0.212`、月度 ES 95% 由 `19.67%` 降至 `19.40%`。
 
 <p align="center">
   <img src="docs/previews/wealth.png" alt="样本外净值曲线" width="82%" />
 </p>
+
+## 核心金融市场假设
+
+| 模块 | 核心金融市场假设 | 建模决策 | 实证证据与边界 |
+| --- | --- | --- | --- |
+| **Part 1（收益预测）** | A 股短周期横截面超额收益与排序后的量价/财务特征近似线性相关，但面临多重检验噪声与财报披露滞后。 | 宽样本可交易截面排序打分、Benjamini–Yekutieli（`q = 0.1`）筛选与 72 个月滚动 Fama–MacBeth 岭回归（`λ = 0.1`）；1 个月滞后财务扩展因子按预登记规则择优。 | 基准 FM 平均 Rank IC 为 `0.127`（ICIR `0.645`），显著优于历史均值 `-0.065`；财务扩展（`0.129`）未触发晋级。模型选择与最终评估共用同一 116 个月，且一月滞后无法排除财报重述回填。 |
+| **Part 2（风险模型）** | A 股联动主要由持续的市场与风格共同因子驱动、叠加弱相关特质方差，但市场波动存在时变聚集。 | 宽样本 Barra 风格 WLS 因子模型（2005-01 起最多 800 只大市值可交易 A 股、8 个风格因子），配合扩张期因子协方差与固定池特质方差；与窄因子、样本协方差、Ledoit–Wolf 横向对照。 | 全部 `116/116` 个月保持正定（样本协方差有 27 个月奇异），但扩张窗高估 1/N 实现波动率（`42.0%` vs `34.3%`）且未捕捉短期波动聚集（Ljung–Box `p < 0.001`）。 |
+| **Part 3（组合构建）** | 纯多头均值方差效用与单股集中度上限能够在预期 Alpha、协方差估计误差与调仓摩擦之间取得权衡。 | 构建 5 种纯多头约束配置器（`w_i <= 10%`、`λ = 5.0`、BL `τ = 0.05` 均匀先验），仅在月末可交易股票池内优化；对 MVO 做 `c = 0.001` L1 换手惩罚对照。 | 信号驱动的 MVO 收益（`10.7%`）与夏普（`0.398`）最高但换手达 `7.89x`；加入 `c = 0.001` 后换手降至 `6.16x` 且夏普升至 `0.401`。A 股高因子联动下纯风险模型（GMV/最大分散化）落后于 1/N。 |
+| **Part 4（评估与执行）** | 月末信号无法回溯至当月收盘成交；A 股停牌、黑名单、退市与线性交易成本显著塑造净收益与肥尾风险。 | 月末收盘冻结目标权重并在次月首个交易日收盘模拟成交；单边 10 bp 现金扣费、缺价/停牌冻结持仓、闲置现金零收益，结合月度 ES 95% 与 6 个月分块自助法检验。 | 线性 10 bp 成本未计入冲击成本与涨跌停约束；缺少供应商发布时间戳（假设月末数据在收盘集合竞价前可用）；MVO 相对 1/N 的夏普差 95% 区间 `[-0.125, +0.267]` 跨越零点。 |
+
+完整的数学公式推导、制度背景与实现边界请见 [docs/MARKET_ASSUMPTIONS.zh-CN.md](docs/MARKET_ASSUMPTIONS.zh-CN.md)（[English](docs/MARKET_ASSUMPTIONS.md)）。
 
 ## 项目架构
 
@@ -128,8 +143,8 @@ flowchart TD
 | `src/sta4020_project/` | 分层包：`shared/`、`part1/`、`part2/`、`part4/`、`pipeline/` | 共享 |
 | `artifacts/` | 跨部分 CSV 产物（`part1/`、`part2/`、`part3/`、`sample/`） | 共享 |
 | `data/` | 原始课程数据（约 530 MB + 609 MB 描述变量，不提交）；见[数据说明](data/README.zh-CN.md) | 共享 |
-| `docs/` | 项目要求、计划、Typst 源码、编译成品（`deliverables/`）与预览图（`previews/`） | 共享 |
-| `tests/` | 单元测试与 AST 架构边界测试（与 `part2_risk_model/tests` 共 99 项） | 共享 |
+| `docs/` | 官方指南、市场假设、计划、Typst 源码、编译成品（`deliverables/`）与预览图（`previews/`） | 共享 |
+| `tests/` | 单元测试与 AST 架构边界测试（与 `part2_risk_model/tests` 共 109 项） | 共享 |
 
 ## 快速开始
 
@@ -152,26 +167,17 @@ uv run sta4020-check-artifacts
 
 ## 复现期末实验
 
-一键运行全部 4 种协方差估计、收益模型筛选、敏感性分析、风险/风格归因与契约门禁审计（写入独立新标签）：
-
-```bash
-OPENBLAS_NUM_THREADS=1 uv run --locked --extra risk --extra final sta4020-run-final --tag final-recheck
-```
-
-使用新标签比较原 MVO 与双边换手惩罚系数为 `0.001` 的 MVO。两组均从现金开始，以各自在决策月末的实际持仓作为调仓参考，并按实际成交额扣除每边 10 bp 的交易成本。
+一键重放与 `manifest.json` 一致的完整规范实验（含 4 种协方差估计、收益模型筛选、参数敏感性、风险/风格归因、契约门禁审计，以及 `experiments/mvo-turnover/` 下的 `c = 0.001` MVO 换手惩罚对照）：
 
 ```bash
 OPENBLAS_NUM_THREADS=1 uv run --locked --extra risk --extra final sta4020-run-final \
-  --tag final-mvo-turnover --mvo-turnover-penalty 0.001
+  --tag final-tail-evaluation-replay --mvo-turnover-penalty 0.001
 ```
 
-对照指标、成交台账、目标权重和参考权重见 `part4_evaluation/reports/final-mvo-turnover/experiments/mvo-turnover/`。
-2015 年 1 月至 2024 年 8 月的 116 个月内，加入惩罚后，实际双边年化换手率从 789.16% 降至 615.81%，净年化收益从 10.67% 升至 10.69%，夏普比率从 0.398 升至 0.401。这是主评估窗口内的固定系数敏感性实验。
-
-使用 [Typst](https://typst.app/) 重新编译 PDF 并刷新 README 预览图：
+[docs/final_tables.typ](docs/final_tables.typ) 默认绑定 `tag="final-tail-evaluation"`。使用 [Typst](https://typst.app/) 重新编译 PDF 并刷新 README 预览图（切换到重放标签可追加 `--input tag=final-tail-evaluation-replay`）：
 
 ```bash
-# 编译报告与 PPT（自定义标签时传入 `--input tag=final-recheck`）
+# 编译报告与 PPT
 typst compile --root . docs/final_report.typ docs/deliverables/Final_Report.pdf
 typst compile --root . docs/final_slides.typ docs/deliverables/Final_Slides.pdf
 
@@ -214,13 +220,12 @@ uv run --extra final sta4020-evaluate --tag run1 --cost-bps 10 --next-month-clos
 
 ## 待办与已知问题（TODO）
 
-记录最新实现和仍需核查的回测问题。
+**已完成：** 分离月末决策与次月首个交易日收盘成交（[下单时间规则](docs/FINAL_EXPERIMENT_DESIGN.md#order-timing)），对全部策略与 1/N 强制校验成交日有效报价（[执行日历](src/sta4020_project/shared/execution_calendar.py) · [测试](tests/test_delayed_execution.py)），并保护已含 `manifest.json` 的报告目录不被覆盖（[保护逻辑](src/sta4020_project/part4/report.py) · [回归测试](tests/test_report.py)）。
 
-- [x] **月末决策与成交分离**。正式流水线使用当月完整数据定权重，在次月首个交易日收盘模拟成交，并按新旧持仓分段核算自然月收益。冻结目标权重后，在次月首个交易日的收盘集合竞价下单截止前提交订单。日频回测假设月末输入在下单前已发布，且订单按时提交。见[下单时间规则](docs/FINAL_EXPERIMENT_DESIGN.md#order-timing)。
-- [x] **成交须有当日有效报价**。策略和 1/N 共用成交规则。缺价持仓可沿用估值，缺价订单留在原仓或现金。见[执行日历](src/sta4020_project/shared/execution_calendar.py)与[测试](tests/test_delayed_execution.py)。
-- [x] **P1 · 保护已完成的报告目录**。共用的评估入口与报告写入层会拒绝覆盖包含 `manifest.json` 的目录。 [保护逻辑](src/sta4020_project/part4/report.py) · [回归测试](tests/test_report.py)
-- [ ] **P2 · 最大回撤补齐期初净值（`1.0`）**（[metrics.py](src/sta4020_project/part4/metrics.py)、[Part3.py](part3_portfolio/Part3.py)）：当前 `[-20%, +10%]` 会算得 `0%` 而非 `-20%`。六条全期净收益路径的最大回撤恰好未受影响，但 2021 年 MVO 分段回撤需从 `-5.15%` 修正为 `-9.50%`。
-- [ ] **P2 · 将严格次月日期校验下沉至共享契约**（[contracts.py](src/sta4020_project/shared/contracts.py)、[Part3.py](part3_portfolio/Part3.py)、[final.py](src/sta4020_project/pipeline/final.py)）：若缺失 2 月收益，1 月末和 2 月末预测都会映射到 3 月末，通用 `audit` 仍返回 `PASS`，Part 3 会写出重复实现日期，Part 4 到模拟末期才报错。需将 `final.py` 的连续次月校验迁移至 `contracts.py` 供各入口共用。
-- [ ] **P2 · 让 `FinalExperimentConfig` 实际驱动下游计算**。配置中的 `part1`、`part2`、`bl_tau` 与 `cost_sweep` 仍需接入对应计算。
-- [ ] **P2 · 将切片前视重放扩展至上游全链路**（[features.py](src/sta4020_project/part1/features.py)、[broad_risk.py](src/sta4020_project/part2/broad_risk.py)、[Part3.py](part3_portfolio/Part3.py)）：将 Part 4 的 6 截点未来收益替换重放检查扩展到上游特征、协方差与权重生成。
-- [ ] **实验设计 · 区分模型选择期与最终评估期，并核查财务重述**（[final.py](src/sta4020_project/pipeline/final.py)、[final_report.typ](docs/final_report.typ)）：流程在同一 116 个月内同时完成扩展模型筛选与最终表现报告，且一月滞后无法排除供应商历史财报重述回填（参考 [CFA Institute 投资模型验证](https://rpc.cfainstitute.org/-/media/documents/article/rf-brief/investment-model-validation.pdf)）。应将当前结果表述为模型比较与选择证据，或另留未参与选择的评估期。
+其余待办工程与实验设计事项：
+
+- [ ] **P2 · 最大回撤补齐期初净值（`1.0`）**（[metrics.py](src/sta4020_project/part4/metrics.py)、[Part3.py](part3_portfolio/Part3.py)）：当前 `[-20%, +10%]` 算得 `0%` 而非 `-20%`（全期净回撤不受影响，2021 年 MVO 分段回撤需由 `-5.15%` 修正为 `-9.50%`）。
+- [ ] **P2 · 将严格次月日期校验下沉至共享契约**（[contracts.py](src/sta4020_project/shared/contracts.py)、[Part3.py](part3_portfolio/Part3.py)、[final.py](src/sta4020_project/pipeline/final.py)）：在 `audit` 阶段提前拦截缺失中间月份收益导致的重复映射，避免 Part 4 晚报错。
+- [ ] **P2 · 让 `FinalExperimentConfig` 实际驱动下游计算**：将配置中的 `part1`、`part2`、`bl_tau` 与 `cost_sweep` 接入对应计算流程。
+- [ ] **P2 · 将 6 截点前视重放扩展至上游全链路**（[features.py](src/sta4020_project/part1/features.py)、[broad_risk.py](src/sta4020_project/part2/broad_risk.py)、[Part3.py](part3_portfolio/Part3.py)）：将 Part 4 的未来收益替换检查延伸至特征、协方差与权重生成。
+- [ ] **实验设计 · 区分模型选择期与最终评估期并核查财报重述**（[final.py](src/sta4020_project/pipeline/final.py)、[final_report.typ](docs/final_report.typ)）：当前 116 个月同时承担模型筛选与结果报告，且一月滞后无法排除历史财报重述回填（参考 [CFA Institute](https://rpc.cfainstitute.org/-/media/documents/article/rf-brief/investment-model-validation.pdf)）。
