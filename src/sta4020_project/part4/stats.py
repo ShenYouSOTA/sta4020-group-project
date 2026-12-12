@@ -125,14 +125,16 @@ def circular_block_bootstrap_mean(returns, n_boot: int = 4000, block: int = 6, s
         sample = series[index]
         means[i] = sample.mean()
         deviation = sample.std(ddof=1)
-        sharpes[i] = np.nan if deviation == 0 else sample.mean() / deviation
+        sharpes[i] = np.nan if deviation < 1e-15 else sample.mean() / deviation
     deviation = series.std(ddof=1)
     valid = sharpes[~np.isnan(sharpes)]
+    sharpe_ci = np.percentile(valid, [2.5, 97.5]) if len(valid) else [np.nan, np.nan]
     return {
         "mean": float(series.mean()),
         "mean_ci": [float(x) for x in np.percentile(means, [2.5, 97.5])],
-        "sharpe": float(series.mean() / deviation) * np.sqrt(PERIODS_PER_YEAR) if deviation else float("nan"),
-        "sharpe_ci": [float(x) * np.sqrt(PERIODS_PER_YEAR) for x in np.percentile(valid, [2.5, 97.5])],
+        "sharpe": float(series.mean() / deviation) * np.sqrt(PERIODS_PER_YEAR)
+        if deviation >= 1e-15 else float("nan"),
+        "sharpe_ci": [float(x) * np.sqrt(PERIODS_PER_YEAR) for x in sharpe_ci],
         "n_boot": n_boot,
         "block": block,
     }
@@ -149,7 +151,7 @@ def newey_west_tstat(values, lags: int | None = None) -> dict:
     long_run = float((demeaned ** 2).mean())
     for lag in range(1, min(lags, n - 1) + 1):
         weight = 1.0 - lag / (lags + 1.0)
-        long_run += 2.0 * weight * float((demeaned[lag:] * demeaned[:-lag]).mean())
+        long_run += 2.0 * weight * float((demeaned[lag:] * demeaned[:-lag]).sum() / n)
     long_run = max(long_run, 0.0)
     standard_error = float(np.sqrt(long_run / n))
     statistic = float(series.mean() / standard_error) if standard_error > 0 else float("nan")

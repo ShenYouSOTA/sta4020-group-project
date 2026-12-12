@@ -1,8 +1,8 @@
 # Final Experiment Design
 
-This document freezes the pre-registered experimental protocol executed by `sta4020-run-final` for the canonical run in [`part4_evaluation/reports/final-tail-evaluation/`](../part4_evaluation/reports/final-tail-evaluation/REPORT.md). For the underlying financial market hypotheses motivating each choice across Parts 1–4, see [MARKET_ASSUMPTIONS.md](MARKET_ASSUMPTIONS.md). For project milestones and deliverables, see [PLAN.md](PLAN.md).
+This protocol describes the canonical `final-reviewed` run of `sta4020-run-final`. See the [run report](../part4_evaluation/reports/final-reviewed/REPORT.md), [market assumptions](MARKET_ASSUMPTIONS.md), and [project plan](PLAN.md).
 
-## 1. Part 1 — Return Model & Pre-Registered Accounting Extension
+## 1. Part 1 — Return Model and Accounting Extension
 
 Freeze the Part 1 extension before fitting. Add six accounting candidates to the existing eleven:
 
@@ -17,11 +17,13 @@ All six enter with a one-calendar-month lag and use the existing broad eligible 
 
 ### Promotion Gate & Conditional Coverage Sensitivity
 
-Promote the accounting extension only if all three conditions hold simultaneously:
+The full 116-month allocator comparison uses the original FM forecast. In a separate retrospective chronological evaluation, use only the first 56 realized months through August 2019 for the promotion decision. Require all three conditions:
 
 1. Its paired monthly Rank IC gain has a strictly positive six-month circular block-bootstrap 95% interval.
 2. Its mean IC gain is positive in months at or above median broad descriptor coverage (including ties).
-3. Its net mean–variance Sharpe ratio at 10 bp is at least the existing FM Sharpe (break ties in favor of the original FM).
+3. Its net mean–variance Sharpe ratio at 10 bp is at least the original FM Sharpe.
+
+The selected policy follows the original FM during development and can switch at the first rebalance of the next 60 months. Carry existing positions into that rebalance. Evaluate the selected policy and the fixed FM on the same months, September 2019 through August 2024. See [model selection](../part4_evaluation/reports/final-reviewed/model_selection.json) and [holdout results](../part4_evaluation/reports/final-reviewed/tables/forecast_holdout.csv).
 
 Also report conditional portfolio metrics in realization years whose mean eligible-universe coverage is at or above the annual median. Keep the original training and execution paths intact so the year restriction changes only the reported evaluation months.
 
@@ -31,7 +33,7 @@ For Part 2 Model B, select up to the 800 largest positive-cap names with observe
 
 Forecast covariance via $\Sigma_t = X_t F_t X_t^\top + \mathrm{diag}(s_t^2)$ with expanding sample factor covariance $F_t$ and expanding fixed-pool specific residual variances $s_t^2$. Compare all four covariance methods (Model B, Model A, Sample, Ledoit–Wolf) under identical portfolio settings: risk aversion $\lambda = 5$, 10% single-name target cap, and a uniform Black–Litterman prior (converting total views to excess returns via the most recent observed monthly risk-free return).
 
-Use the common executed `1/N` path to assess variance forecasts across all four methods alongside realized strategy volatility. The primary final runs use Model B. Report annualized volatility of gross realized returns alongside predicted volatility, QLIKE loss, Mincer–Zarnowitz regression with HAC errors, HAC normalized calibration-error bias test, and six-lag Ljung–Box $Q(6)$ diagnostics.
+Use the same decision target weights under every covariance forecast, including the eligible 1/N target. Pair $w_t^\top\Sigma_t w_t$ with the same weights times the vendor's next-month stock returns. This calibrates the monthly covariance on a fixed-weight portfolio. The delayed-fill ledger separately measures executed strategy performance. Report matched annualized predicted and realized volatility, QLIKE, Mincer–Zarnowitz and bias tests with HAC errors, and six-lag Ljung–Box $Q(6)$ diagnostics.
 
 ## 3. Part 3 — Portfolio Construction Sensitivities
 
@@ -41,38 +43,40 @@ Evaluate all five strategies (Mean–Variance Optimization, Black–Litterman, G
 - Black–Litterman prior: uniform (`1/N`) vs. eligible market capitalization
 - One-way transaction costs: `0`, `10`, `30`, and `50` bp
 
+With absolute views and $\Omega=2\tau\,\mathrm{diag}(\Sigma)$, the common scale $\tau$ cancels from the Black–Litterman posterior mean. The allocator uses that posterior mean and the original covariance. The two ranking controls equal-weight the top 25 or top 20 eligible FM forecasts and use the same execution model. Top 25 follows the Part 1 ranking rule, and top 20 is an exploratory sensitivity. Report paired Sharpe comparisons to 1/N and MVO.
+
 ## 4. Order Timing & Delayed Execution (`next_month_close`)
 
 1. **Decision.** After the last trading close of month `t`, Part 3 computes targets using the completed month's risk and market inputs once available. Part 1 signals retain their original forecast labels.
 2. **Submission.** Freeze targets and submit orders before the applicable closing-auction order cutoff on the first trading day of month `t+1`. All decision inputs must be available before submission; if an input misses the cutoff, keep the prior holdings at that close.
 3. **Execution.** The five portfolios and eligible `1/N` benchmark simulate fills at that day's close. Execution-day quotes and trading flags confirm fills and may leave orders unfilled; they do not enter target construction.
 
-The daily backtest models exact decision and execution dates (`2014-12-31` first decision -> `2015-01-05` first simulated fill) and assumes timely publication of month-end inputs before the closing-auction cutoff. The dataset contains no intraday order or vendor release timestamps to verify submission cutoffs or defer late inputs automatically.
+The daily backtest starts with the `2014-12-31` decision and `2015-01-05` simulated fill. It assumes timely month-end data and sizes permitted fills from observed closes and flags. The dataset has no vendor release timestamps, order quantities, or auction queue data, so publication lateness and executable order sizes remain unverified.
 
 At the execution close:
 
 - An unavailable close or `UNTRADABLE.pkl` flag freezes the existing position; a new `BLACKLIST.pkl` flag blocks purchases.
 - Missing closes are carried at the last valid adjusted close for valuation only.
-- Unfilled purchases remain in idle cash earning `0%`.
+- Frozen shares use part of the portfolio NAV. Size allowed targets against post-fee NAV, and scale their notionals only when their sum exceeds remaining funds. Unused cash earns `0%`.
 - The cash budget charges `10 bp` per side on market buy and sell notionals (solved nonlinearly via Brent's method).
 - Pre-trade holdings earn returns through the execution close, and post-trade holdings earn the remainder of the calendar month. The 10% cap applies to optimized target weights; frozen holdings may drift above 10%.
 - At the May 2023 decision, `300330.SZ` follows the vendor delisting mark proxy, with any remaining exposure booked as a separate cash settlement at the scheduled June rebalance outside market turnover.
 
 ## 5. MVO Turnover Penalty Sensitivity
 
-Compare unpenalized MVO (`c = 0`) against L1 turnover-penalized MVO (`c = 0.001`) on the same realized months, selected FM forecast, Model B covariance, risk aversion ($\lambda = 5$), 10% target cap, and decision eligibility. Add $c \sum_i |w_i - w_{i,\text{ref}}|$ to the MVO loss:
+Compare unpenalized MVO (`c = 0`) against L1 turnover-penalized MVO (`c = 0.001`) on the same realized months, original FM forecast, Model B covariance, risk aversion ($\lambda = 5$), 10% target cap, and decision eligibility. The MVO loss adds $c \sum_i |w_i - w_{i,\text{ref}}|$.
 
 - Each strategy starts entirely in cash.
 - At subsequent decisions, the reference $w_{i,\text{ref}}$ is the strategy's own actual holdings (including frozen names and cash from unfilled orders) marked through the decision month's final close, with cash included in NAV.
 - The L1 sum runs over stocks, capturing purchases financed from cash; next-month quotes and flags enter strictly after targets are fixed.
 
-Both paths incur `10 bp` per side on actual fills. Report planned turnover, annualized realized turnover, cumulative monthly fee fractions, net annualized return, volatility, Sharpe ratio, Calmar ratio, maximum drawdown, historical 95% ES, worst monthly loss, and paired block-bootstrap Sharpe comparisons. Treat this as a fixed-coefficient sensitivity on the main window, inheriting the same forecast-selection and input-availability boundaries.
+Both paths incur `10 bp` per side on actual fills. Report planned and annualized realized turnover, the sum of monthly fee fractions, net annualized return, volatility, Sharpe, Calmar, maximum drawdown, historical 95% ES, worst monthly loss, and paired block-bootstrap Sharpe comparisons. Treat the coefficient as a fixed sensitivity on the main window.
 
 ## 6. Fat-Tail & Non-Normal Evaluation
 
-Because A-share monthly returns exhibit skewness, heavy left tails, and volatility clustering, the canonical evaluation ([`part4_evaluation/reports/final-tail-evaluation/REPORT.md`](../part4_evaluation/reports/final-tail-evaluation/REPORT.md)) augments classical mean–variance metrics with non-normal tail and dependence-robust inference:
+The canonical evaluation adds tail-risk measures and dependence-aware inference.
 
-- **Core headline metrics:** Annualized Return, Annualized Volatility, Sharpe Ratio (using monthly compounded daily risk-free rates), Calmar Ratio, and Maximum Drawdown (on compounded net wealth), plus Sortino Ratio, Hit Rate, Annual Turnover, and Cumulative Cost.
+- Maximum drawdown includes the initial net wealth of 1 for the full run and each subperiod. Calmar uses that drawdown. Sharpe uses excess returns over the compounded monthly risk-free rate.
 - **Downside tail risk:** Historical 95% Expected Shortfall (ES) averaging signed losses over the worst 5% of net monthly returns with fractional cutoff weighting (5.8 months of probability mass at $T = 116$; Acerbi & Tasche, 2002), paired with Worst Monthly Loss.
 - **Dependence-robust Sharpe inference:** Annualized net excess-return Sharpe differences vs. `1/N` (and `c = 0.001` vs. `c = 0` MVO) evaluated via `4,000` paired circular block-bootstrap draws (seed `0`), reporting 95% percentile intervals at **6 months** (main) alongside **3-month** and **12-month** sensitivity block lengths. Legacy asymptotic Memmel $z$-statistics and $p$-values are retained in CSV outputs for reference only.
-- **Active return attribution & HAC tests:** Newey–West HAC Jensen's alpha against `1/N`, exact decomposition of gross active return into centered **Signal tilt** and **Timing / Execution residual**, and the `0 / 10 / 30 / 50 bp` one-way transaction-cost sweep.
+- The gross active return ledger splits into the old-holdings return gap before execution and the NAV-weighted post-fill return gap. The difference between gross and net active returns gives incremental fee drag. Report the ex-ante forecast tilt computed on decision targets, its residual relative to realized gross performance, and Newey–West alpha against 1/N.

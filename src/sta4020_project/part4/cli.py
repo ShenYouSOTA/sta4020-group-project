@@ -14,7 +14,7 @@ from ..shared.market_data import monthly_risk_free
 from ..shared.tradability import load_eligibility, load_suspensions
 from . import attribution as attribution_module
 from . import report as report_module
-from .backtest import DEFAULT_WINDOWS, ExecutionMode, run_models, subperiod_performance
+from .backtest import DEFAULT_WINDOWS, ExecutionMode, benchmark_targets, run_models, subperiod_performance
 
 BENCHMARK = "1/N"
 
@@ -110,18 +110,25 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
 
     attribution_tables = {}
     diagnostics = {}
+    benchmark_panel = (benchmark_targets(expected.index, assets, eligibility)
+                       if next_month_close else results[BENCHMARK].weights)
     for name in panels:
         panel = results[name].weights
         decomposition = attribution_module.decompose(
-            panel, expected, actual, mapping, benchmark_weights=results[BENCHMARK].weights,
+            panels[name] if next_month_close else panel,
+            expected, actual, mapping, benchmark_weights=benchmark_panel,
             gross_returns=(results[name].gross_returns, results[BENCHMARK].gross_returns)
+            if next_month_close else None,
+            execution=(results[name].execution, results[BENCHMARK].execution)
             if next_month_close else None,
         )
         summary = attribution_module.summarise(decomposition)
         frame = pd.DataFrame([summary])
         frame.index = pd.Index([name], name="Model")
         attribution_tables[name] = frame
-        diagnostics[name] = attribution_module.weight_diagnostics(panel, expected, mapping)
+        diagnostics[name] = attribution_module.weight_diagnostics(
+            panel, expected, mapping, realized_turnover=results[name].turnovers,
+        )
 
     subperiods = {}
     for name, result in results.items():
@@ -180,6 +187,10 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
                 "Model": name,
                 "MonthsWithFrozenHoldings": int((frozen > 1e-10).sum()),
                 "MaxFrozenWeight": frozen.max(),
+                "MaxFrozenExecutionDate": (
+                    str(close_execution.dates.loc[frozen.idxmax(), "ExecutionClose"].date())
+                    if next_month_close and frozen.max() > 0 else ""
+                ),
                 "MaxExecutedWeight": result.weights.max().max(),
             })
         pd.DataFrame(execution_rows).to_csv(out_dir / "tables" / "execution.csv", index=False)

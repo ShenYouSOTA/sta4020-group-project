@@ -30,6 +30,17 @@ def test_max_drawdown_is_the_worst_peak_to_trough_move():
     assert metrics.max_drawdown(returns) == pytest.approx(worst)
 
 
+def test_max_drawdown_counts_a_decline_from_initial_wealth():
+    returns = series([-0.20, -0.10, 0.50])
+    details = metrics.max_drawdown_details(returns)
+    assert metrics.max_drawdown(returns) == pytest.approx(-0.28)
+    assert details["max_drawdown"] == pytest.approx(-0.28)
+    assert details["peak"] is None
+    assert details["trough"] == returns.index[1]
+    assert details["recovery"] == returns.index[2]
+    assert details["length_months"] == 2
+
+
 def test_sharpe_is_zero_when_returns_have_no_dispersion():
     returns = series([0.01] * 12)
     assert not np.isfinite(metrics.sharpe_ratio(returns))
@@ -63,3 +74,14 @@ def test_monthly_tail_metrics_use_fractional_probability_mass_and_net_returns():
 
 def test_historical_es_when_one_month_fills_the_tail():
     assert metrics.historical_expected_shortfall(series([0.03, -0.08])) == pytest.approx(0.08)
+
+
+def test_newey_west_tstat_matches_hac_regression_on_constant():
+    from sta4020_project.part4.stats import hac_regression, newey_west_tstat
+
+    rng = np.random.default_rng(7)
+    values = rng.normal(0.01, 0.04, size=60)
+    nw = newey_west_tstat(values)
+    coef, _, cov = hac_regression(np.ones((len(values), 1)), values)
+    assert nw["se"] == pytest.approx(float(np.sqrt(cov[0, 0])), rel=1e-12, abs=1e-15)
+    assert nw["t_statistic"] == pytest.approx(float(coef[0] / np.sqrt(cov[0, 0])), rel=1e-12)

@@ -30,6 +30,8 @@ uv run python part3_portfolio/Part3.py \
 
 ## MVO 换手惩罚实验
 
+最终流程还将 MVO 与 FM 排名前 25、前 20 的可交易股票等权组合比较。两条排序对照沿用同一成交日历、可交易掩码和费用，主基准仍为 1/N。BL 后验均值中共同尺度 $\tau$ 约去，观点误差的相对尺度为 $2\,\mathrm{diag}(\Sigma)$，配置使用原始协方差。[实验协议](../docs/FINAL_EXPERIMENT_DESIGN.md)
+
 在锁定的 risk 和 final 环境中运行 `sta4020-run-final --tag final-mvo-turnover --mvo-turnover-penalty 0.001`。流水线把 Part 4 上次模拟成交后留下的持仓与现金传入下一次 Part 3 决策。惩罚项为 `c × sum(abs(目标股票权重 - 参考股票权重))`。参考权重按决策月最后一个交易日收盘价估值，分母为含现金的组合净值。不可纳入目标的股票权重固定为零，已有仓位对应的惩罚是目标函数中的常数。目标权重之和为 1，交易资格和权重上限沿用基线设置。
 
 ## 输出

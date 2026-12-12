@@ -49,6 +49,21 @@ def equal_weight(origins: pd.Index, assets: list[str]) -> pd.DataFrame:
     return pd.DataFrame(1.0 / len(columns), index=pd.DatetimeIndex(origins), columns=columns)
 
 
+def benchmark_targets(origins, assets, eligibility=None) -> pd.DataFrame:
+    if eligibility is None:
+        return equal_weight(origins, assets)
+    eligible = eligibility.loc[origins, assets]
+    return eligible.div(eligible.sum(axis=1), axis=0)
+
+
+def ranked_equal_weight(expected: pd.DataFrame, eligibility: pd.DataFrame, count: int) -> pd.DataFrame:
+    """Give equal weight to the highest-scoring eligible names, breaking ties by ticker."""
+    scores = expected.sort_index(axis=1).where(eligibility)
+    if count < 1 or (scores.notna().sum(axis=1) < count).any():
+        raise ValueError(f"ranking requires at least {count} eligible scores at every origin")
+    return scores.rank(axis=1, ascending=False, method="first").le(count).astype(float) / count
+
+
 def execute_rebalance(target, previous, suspended, cost_rate):
     """Solve the post-fee stock budget while keeping suspended shares fixed."""
     if not 0 <= cost_rate < 1:
@@ -86,7 +101,12 @@ def _delayed_rebalance(target, previous, blocked, buy_blocked, cost_rate):
     ceilings = np.where(buy_blocked & ~blocked, previous, np.inf)
 
     def holdings(fee):
-        return frozen + np.minimum(fill_target * (budget - fee), ceilings)
+        desired = np.minimum(fill_target * (1.0 - fee), ceilings)
+        desired_total = desired.sum()
+        available = max(0.0, budget - fee)
+        if desired_total > available:
+            desired *= available / desired_total
+        return frozen + desired
 
     def turnover(fee):
         return np.abs(holdings(fee) - previous).sum()
@@ -256,10 +276,7 @@ def run_models(weight_panels: dict[str, pd.DataFrame], realised: pd.DataFrame, m
                close_execution: CloseExecution | None = None) -> dict[str, BacktestResult]:
     """Backtest every model in the Part 3 weight file plus the 1/N benchmark."""
     origins = pd.DatetimeIndex(sorted(set().union(*(panel.index for panel in weight_panels.values()))))
-    benchmark_weights = equal_weight(origins, list(realised.columns))
-    if eligibility is not None:
-        eligible = eligibility.loc[origins, realised.columns]
-        benchmark_weights = eligible.div(eligible.sum(axis=1), axis=0)
+    benchmark_weights = benchmark_targets(origins, list(realised.columns), eligibility)
     panels = {**weight_panels, benchmark: benchmark_weights}
     return {name: run_backtest(panel, realised, mapping, name=name, cost_bps=cost_bps,
                                suspensions=suspensions, execution_mode=execution_mode,

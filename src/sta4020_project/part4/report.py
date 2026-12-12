@@ -145,7 +145,8 @@ def plot_risk_return(results: dict[str, BacktestResult], path: Path, benchmark: 
 
 
 def plot_rolling_sharpe(results: dict[str, BacktestResult], path: Path, benchmark: str,
-                        window: int = 24, periods_per_year: int = 12) -> Path:
+                        window: int = 24, periods_per_year: int = 12,
+                        risk_free=0.0) -> Path:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -155,8 +156,10 @@ def plot_rolling_sharpe(results: dict[str, BacktestResult], path: Path, benchmar
         series = result.returns
         if len(series) < window:
             continue
-        rolling_mean = series.rolling(window).mean()
-        rolling_std = series.rolling(window).std(ddof=1)
+        rf = metric._risk_free_per_period(risk_free, series.index)
+        excess = pd.Series(series.to_numpy(dtype=float) - rf, index=series.index)
+        rolling_mean = excess.rolling(window).mean()
+        rolling_std = excess.rolling(window).std(ddof=1)
         rolling = rolling_mean / rolling_std * np.sqrt(periods_per_year)
         highlight = name == benchmark
         axis.plot(rolling.index, rolling.to_numpy(), label=name,
@@ -249,7 +252,8 @@ def write_report(results: dict[str, BacktestResult], benchmark: str, out_dir: Pa
             written["wealth"] = str(plot_wealth(results, out_dir / "figures" / "wealth.png", benchmark))
             written["risk_return"] = str(plot_risk_return(results, out_dir / "figures" / "risk_return.png", benchmark))
             written["rolling_sharpe"] = str(plot_rolling_sharpe(
-                results, out_dir / "figures" / "rolling_sharpe.png", benchmark))
+                results, out_dir / "figures" / "rolling_sharpe.png", benchmark,
+                periods_per_year=periods_per_year, risk_free=risk_free))
         except ImportError:
             written["figures"] = "matplotlib is not installed; figures skipped"
 
@@ -266,7 +270,10 @@ def write_report(results: dict[str, BacktestResult], benchmark: str, out_dir: Pa
               "The 1/N portfolio is the benchmark. Historical ES averages signed losses over "
               "the worst 5% of net monthly returns, with fractional weight at the cutoff. "
               "Worst monthly loss is zero if every month is nonnegative. Maximum drawdown "
-              "uses compounded net wealth.", "",
+              "uses compounded net wealth including the initial value of 1. Annual turnover "
+              "annualizes the backtest engine's monthly traded notional (two-way buy plus sell "
+              "relative to drifted pre-trade weights under per-side execution modes); cumulative "
+              "cost is the sum of monthly fee fractions.", "",
               _markdown_table(table), ""]
 
     lines += ["## Against the 1/N benchmark", "",
@@ -279,8 +286,9 @@ def write_report(results: dict[str, BacktestResult], benchmark: str, out_dir: Pa
               "", "The CSV also includes the legacy Memmel z-statistic and p-value.", ""]
 
     if attribution_tables:
-        split = ("the centered forecast tilt of executed positions and a residual covering "
-                 "realised returns, pre-trade holdings and cash."
+        split = ("a forecast tilt computed from the decision targets and a residual that "
+                 "also includes execution effects. The ledger separately reports the realised "
+                 "pre-trade and post-trade contributions to the same gross active mean."
                  if any(result.execution is not None for result in results.values())
                  else "the forecast tilt and the return from forecast errors.")
         lines += ["## Where the gap comes from", "",
@@ -301,7 +309,12 @@ def write_report(results: dict[str, BacktestResult], benchmark: str, out_dir: Pa
                   "Annualized return by cost level:", "", _markdown_table(returns), ""]
 
     if diagnostics:
-        lines += ["## Weight behaviour", ""]
+        lines += ["## Weight behaviour", "",
+                  "`max_weight` and `cash_weight` are fractions of post-trade NAV (matching "
+                  "`execution.csv`). `turnover` is the one-way L1 change between consecutive "
+                  "post-trade stock weights (excluding intra-month drift), whereas "
+                  "`realized_turnover` reports the drift-adjusted traded notional from the "
+                  "backtest ledger.", ""]
         for label, frame in diagnostics.items():
             summary = frame.describe().T[["mean", "std", "min", "max"]]
             lines += [f"### {label}", "", _markdown_table(summary), ""]

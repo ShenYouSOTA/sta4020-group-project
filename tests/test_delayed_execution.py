@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from sta4020_project.part4.backtest import run_close_backtest
+from sta4020_project.part4.backtest import ranked_equal_weight, run_close_backtest
 from sta4020_project.shared.execution_calendar import CloseExecution, load_close_execution
 
 
@@ -21,6 +21,14 @@ def execution_inputs():
     after = pd.DataFrame([[1.1, 1.0], [1.0, 1.3]], index=origins, columns=assets)
     flags = pd.DataFrame(False, index=origins, columns=assets)
     return CloseExecution(dates, before, after, flags.copy(), flags.copy(), flags.copy())
+
+
+def test_ranked_targets_exclude_ineligible_names_and_break_ties_by_ticker():
+    scores = pd.DataFrame({"D": [1.0], "C": [9.0], "A": [1.0], "B": [1.0]})
+    eligible = pd.DataFrame({"D": [True], "C": [False], "A": [True], "B": [True]})
+    assert ranked_equal_weight(scores, eligible, 2).iloc[0].to_dict() == {
+        "A": 0.5, "B": 0.5, "C": 0.0, "D": 0.0,
+    }
 
 
 def test_delayed_fills_split_monthly_return_and_charge_traded_notional():
@@ -57,6 +65,18 @@ def test_missing_quote_freezes_shares_and_keeps_unfilled_target_in_cash():
     expected_frozen = (0.5 * 1.1 * 1.2) / (0.5 * 1.1 * 1.2 + 0.5)
     assert result.weights.iloc[1, 0] == pytest.approx(expected_frozen)
     assert result.turnovers.iloc[1] == pytest.approx(1 - expected_frozen)
+
+
+def test_freezing_a_position_at_its_target_does_not_create_turnover():
+    execution = execution_inputs()
+    execution.before_growth.iloc[:, :] = 1.0
+    execution.after_growth.iloc[:, :] = 1.0
+    execution.blocked.iloc[1, 0] = True
+    weights = pd.DataFrame(0.5, index=execution.dates.index, columns=["A", "B"])
+    result = run_close_backtest(weights, execution, cost_bps=10)
+    np.testing.assert_allclose(result.weights.iloc[1], [0.5, 0.5])
+    assert result.turnovers.iloc[1] == pytest.approx(0.0)
+    assert result.execution["cash_weight"].iloc[1] == pytest.approx(0.0)
 
 
 def test_adaptive_target_uses_month_end_holdings_before_seeing_next_fill():

@@ -9,16 +9,17 @@ from scipy.stats import chi2
 from ..shared.contracts import read_covariance_panel, read_wide, target_dates
 from ..shared.market_data import monthly_risk_free
 from ..shared.tradability import DELISTED_ASSET, DELISTED_FROM, load_eligibility
+from .backtest import benchmark_targets
 from .cli import BENCHMARK
-from .metrics import summary as performance_summary
+from .metrics import sharpe_ratio, summary as performance_summary
 from .stats import circular_block_bootstrap_mean, hac_regression, newey_west_tstat
 
 MVO = "Mean-Variance Optimization"
 BL = "Black-Litterman"
 
 
-def table(report, name: str) -> pd.DataFrame:
-    return pd.read_csv(report / "tables" / f"{name}.csv", index_col=0)
+def table(report, name: str, *, parse_dates=False) -> pd.DataFrame:
+    return pd.read_csv(report / "tables" / f"{name}.csv", index_col=0, parse_dates=parse_dates)
 
 
 def prediction_comparison(expected_dir, actual, data, origins, output) -> dict:
@@ -79,6 +80,27 @@ def high_coverage_portfolios(reports, data, output) -> list[int]:
     return [int(year) for year in annual.index[chosen]]
 
 
+def forecast_promotion(monthly_ic, development_months, fm_returns, extended_returns, risk_free) -> dict:
+    """Make the promotion decision from a chronological prefix."""
+    development = monthly_ic.iloc[:development_months]
+    gain = development["extended"] - development["fm"]
+    high = development["descriptor_coverage"] >= development["descriptor_coverage"].median()
+    interval = circular_block_bootstrap_mean(gain)["mean_ci"]
+    fm_sharpe = sharpe_ratio(fm_returns.iloc[:development_months], risk_free)
+    extended_sharpe = sharpe_ratio(extended_returns.iloc[:development_months], risk_free)
+    high_gain = float(gain[high].mean())
+    return {
+        "months": len(development),
+        "last_realization": str(fm_returns.index[development_months - 1].date()),
+        "ic_gain": float(gain.mean()),
+        "ic_gain_ci95": interval,
+        "high_coverage_ic_gain": high_gain,
+        "fm_mvo_sharpe": fm_sharpe,
+        "extended_mvo_sharpe": extended_sharpe,
+        "selected": "extended" if interval[0] > 0 and high_gain > 0 and extended_sharpe >= fm_sharpe else "fm",
+    }
+
+
 def executed(report, model: str, origins, assets) -> np.ndarray:
     weights = read_wide(report / "tables" / f"executed_{model.replace('/', '_')}.csv")
     if not weights.index.equals(origins) or set(weights.columns) != set(assets):
@@ -116,14 +138,23 @@ def calibration(variance, realised, rf) -> dict:
     }
 
 
-def risk_comparison(risk_runs, final_report, expected, actual, data, output) -> None:
+def risk_comparison(covariances, portfolio_targets, expected, actual, data, output) -> None:
+    """Score each covariance forecast on the same fixed-weight monthly portfolios."""
     origins, assets = expected.index, expected.columns.tolist()
     mapping = target_dates(origins, actual.index)
     outcomes = actual.loc[mapping, assets].to_numpy()
     rf = monthly_risk_free(data / "risk_free.csv", mapping).to_numpy()
-    reference = executed(final_report, BENCHMARK, origins, assets)
+    eligibility = load_eligibility(data, origins, assets)
+    targets = {**portfolio_targets, BENCHMARK: benchmark_targets(origins, assets, eligibility)}
+    matched = {}
+    for name, panel in targets.items():
+        weights = panel.loc[origins, assets].to_numpy()
+        returns = np.einsum("ti,ti->t", weights, np.where(weights == 0, 0.0, outcomes))
+        if not np.isfinite(returns).all():
+            raise ValueError(f"{name}: missing monthly return for a target holding")
+        matched[name] = weights, returns
     rows, diagnostics = [], []
-    for method, (path, report) in risk_runs.items():
+    for method, path in covariances.items():
         matrices = read_covariance_panel(path, assets)
         covariance = np.stack([matrices[origin] for origin in origins])
         eig = np.linalg.eigvalsh(covariance)
@@ -140,13 +171,8 @@ def risk_comparison(risk_runs, final_report, expected, actual, data, output) -> 
             "mean_predicted_stock_vol": np.sqrt(12 * np.nanmean(diagonal, axis=0)).mean(),
             "realized_stock_vol": np.nanstd(observations, axis=0, ddof=1).mean() * np.sqrt(12),
         })
-        gross = table(report, "gross_returns").loc[mapping.astype(str).tolist()]
-        for model in table(report, "performance_summary").index:
-            weights = executed(report, model, origins, assets)
-            if model == BENCHMARK and not np.allclose(weights, reference, atol=1e-12):
-                raise ValueError(f"{method}: executed 1/N weights diverge from final reference path")
+        for model, (weights, realised) in matched.items():
             variance = np.einsum("ti,tij,tj->t", weights, covariance, weights)
-            realised = gross[model].to_numpy()
             rows.append({"method": method, "model": model, **calibration(variance, realised, rf)})
     pd.DataFrame(rows).to_csv(output / "risk_calibration.csv", index=False)
     pd.DataFrame(diagnostics).to_csv(output / "covariance_diagnostics.csv", index=False)

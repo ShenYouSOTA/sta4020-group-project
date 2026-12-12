@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from sta4020_project.part4 import cli, report
+from sta4020_project.part4.diagnostics import forecast_promotion
 from sta4020_project.pipeline import sample
 from sta4020_project.shared.contracts import Paths
 
@@ -53,6 +54,20 @@ def completed_report(tmp_path):
         assert (out_dir / name).read_text(encoding="utf-8") == content
 
 
+def test_forecast_promotion_ignores_holdout_observations():
+    dates = pd.date_range("2020-01-31", periods=48, freq="ME")
+    indices = pd.DataFrame({"fm": 0.02, "extended": 0.03, "descriptor_coverage": 0.9}, index=dates)
+    fm = pd.Series(np.tile([0.02, -0.01, 0.02], 16), index=dates)
+    extended = fm + 0.005
+    risk_free = pd.Series(0.0, index=dates)
+    before = forecast_promotion(indices, 24, fm, extended, risk_free)
+    indices.iloc[24:, :] = -1.0
+    extended.iloc[24:] = -0.5
+    after = forecast_promotion(indices, 24, fm, extended, risk_free)
+    assert before["selected"] == "extended"
+    assert after == before
+
+
 def test_evaluate_cli_rejects_completed_report(completed_report):
     with pytest.raises(FileExistsError, match="contains a completed final run"):
         cli.main(["--out", str(completed_report)])
@@ -70,3 +85,30 @@ def test_sample_cli_rejects_completed_report(completed_report, tmp_path, monkeyp
 def test_report_writer_rejects_completed_report(completed_report):
     with pytest.raises(FileExistsError, match="contains a completed final run"):
         report.write_report({}, cli.BENCHMARK, completed_report)
+
+
+def test_plot_rolling_sharpe_subtracts_risk_free(tmp_path, monkeypatch):
+    from sta4020_project.part4.backtest import BacktestResult
+    import matplotlib.axes
+
+    months = pd.date_range("2020-01-31", periods=30, freq="ME")
+    rf = pd.Series(np.linspace(0.001, 0.005, len(months)), index=months)
+    excess = pd.Series(np.tile([0.02, -0.01, 0.015], 10), index=months)
+    total = excess + rf
+    zero = pd.Series(0.0, index=months)
+    empty_w = pd.DataFrame(index=months)
+    res_total = {"MVO": BacktestResult("MVO", total, total, zero, zero, empty_w)}
+    res_excess = {"MVO": BacktestResult("MVO", excess, excess, zero, zero, empty_w)}
+
+    plotted = []
+    orig_plot = matplotlib.axes.Axes.plot
+
+    def spy_plot(self, x, y, *args, **kwargs):
+        plotted.append(np.asarray(y, dtype=float))
+        return orig_plot(self, x, y, *args, **kwargs)
+
+    monkeypatch.setattr(matplotlib.axes.Axes, "plot", spy_plot)
+    report.plot_rolling_sharpe(res_total, tmp_path / "a.png", "1/N", window=12, risk_free=rf)
+    report.plot_rolling_sharpe(res_excess, tmp_path / "b.png", "1/N", window=12, risk_free=0.0)
+    assert len(plotted) == 2
+    assert np.allclose(plotted[0], plotted[1], equal_nan=True, atol=1e-12)

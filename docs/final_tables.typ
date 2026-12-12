@@ -1,4 +1,4 @@
-#let final-dir = "../part4_evaluation/reports/" + sys.inputs.at("tag", default: "final-tail-evaluation") + "/"
+#let final-dir = "../part4_evaluation/reports/" + sys.inputs.at("tag", default: "final-reviewed") + "/"
 #let tables = final-dir + "tables/"
 #let selection = json(final-dir + "model_selection.json")
 #let manifest = json(final-dir + "manifest.json")
@@ -53,6 +53,7 @@
 }
 #let score(value) = num(value, digits: 3)
 #let pvalue(value) = if float(value) < .001 { "<0.001" } else { score(value) }
+#let pexpr(value) = if float(value) < .001 { $p < 0.001$ } else { $p = #score(value)$ }
 #let metrics = records("performance_summary")
 #let model-row(name) = find(metrics, "", name)
 #let stat(row, key) = float(row.at(key))
@@ -123,4 +124,21 @@
   stroke: (x: none, y: 0.45pt + rgb("#d6e0e6")),
   table.header(..headers.map(heading => strong(heading))),
   ..rows.flatten(),
+)
+
+#let rank25 = find(records("rank_baselines"), "Model", "FM Top 25 Equal Weight")
+#let rank20 = find(records("rank_baselines"), "Model", "FM Top 20 Equal Weight")
+#let rank25-ew = records("rank_baseline_comparisons").find(row => row.Model == rank25.Model and row.Benchmark == benchmark)
+#let rank25-test = records("rank_baseline_comparisons").find(row => row.Model == rank25.Model and row.Benchmark == mvo)
+#let rank20-test = records("rank_baseline_comparisons").find(row => row.Model == rank20.Model and row.Benchmark == mvo)
+#let promotion = selection.development
+#let holdout = find(records("forecast_holdout"), "Model", "selected_policy")
+#let subperiod-mvo = records("subperiods/mean-variance_optimization")
+#let subperiod-ew = records("subperiods/1_n")
+#let subperiod(rows, window) = find(rows, "", window)
+#let turnover-meta = manifest.mvo_turnover_experiment
+#let turnover-metrics = records-at(final-dir + turnover-meta.output + "/performance_summary.csv")
+#let mv-pen = turnover-metrics.find(row => row.Model != mvo)
+#let mv-pen-test = records-at(final-dir + turnover-meta.output + "/sharpe_comparison.csv").find(
+  row => row.Model == mv-pen.Model and row.Benchmark == mvo,
 )

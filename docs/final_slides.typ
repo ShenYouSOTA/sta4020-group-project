@@ -75,9 +75,13 @@
 #let ew-exec = find(execution, "Model", benchmark)
 #let costs = records("cost_sensitivity")
 #let alloc = records("portfolio_sensitivity")
-#let turnover-meta = manifest.at("mvo_turnover_experiment", default: (:))
-#let turnover-metrics = records-at(final-dir + turnover-meta.output + "/performance_summary.csv")
-#let mv-pen = turnover-metrics.find(row => row.Model != mvo)
+#let risk-b = risk.find(row => row.method == "B" and row.model == benchmark)
+#let risk-b-gmv = risk.find(row => row.method == "B" and row.model == gmv)
+#let risk-b-bl = risk.find(row => row.method == "B" and row.model == bl)
+#let risk-b-maxdiv = risk.find(row => row.method == "B" and row.model == maxdiv)
+#let rp-risk = find(records("risk_decomposition"), "model", rp)
+#let style = records("style_attribution")
+#let mvo-liquidity = style.find(row => row.model == mvo and row.factor == "liquidity")
 
 // ============================================================================
 // SLIDE 1: TITLE & EXECUTIVE HEADLINE
@@ -170,7 +174,7 @@
         - *11 market candidates* at penultimate trading close (size, 21d value, 63d/12w vol, 8w/12–1m/MTD/5d/1m returns, PCA-1 loading, PCA residual vol).
         - *Outlier control:* Mid-rank standardization $z = sqrt(12)(u - 0.5)$ and 1%/99% target return winsorization.
         - *Multiple-testing screen:* 72m rolling Rank IC, 6m block resampling, BY FDR $q <= 0.10$ (5–9 factors pass monthly).
-        - *Pre-registered test:* Added 6 accounting descriptors lagged 1 calendar month; rejected under pre-specified gate.
+        - *Chronological test:* Six accounting descriptors enter with a 1-month lag. The gate uses only the development period.
       ],
     )
   ],
@@ -193,8 +197,8 @@
     #card(
       "Key Modeling Justifications",
       [
-        - *vs. Historical Mean:* Trailing asset averages suffer negative Rank IC (`-0.065`) and negative MVO CAGR (`-1.7%`). FM ridge lifts Rank IC to `+0.127` (ICIR `0.645`).
-        - *vs. Lagged Accounting:* IC gain #num(selection.ic_gain, digits: 4) (95% CI [#num(selection.ic_gain_ci95.at(0), digits: 4), #num(selection.ic_gain_ci95.at(1), digits: 4)]) did not clear zero and trimmed MVO Sharpe (`0.398 → 0.391`).
+        - *Historical mean:* Rank IC was #score(find(ret, "", "historical").mean_rank_ic), versus #score(find(ret, "", "fm").mean_rank_ic) for FM.
+        - *Lagged accounting:* A gate using the first #promotion.months months selected #upper(promotion.selected). Its Sharpe over the subsequent #selection.evaluation_months months was #score(holdout.Sharpe).
         - *vs. Regression Trees:* Auxiliary tree comparison showed similar returns with lower Rank IC; linear FM retained for parsimony.
       ],
       fill: accent-bg,
@@ -214,7 +218,7 @@
   risk-rows,
 ))
 #v(6pt)
-#small[All four covariance estimators are calibrated on the identical executed 1/N portfolio path over 116 months. Lower QLIKE is better.]
+#small[Calibration holds the 1/N target weights fixed for each matched calendar month. Lower QLIKE is better.]
 
 #v(16pt)
 #grid(
@@ -235,7 +239,7 @@
   card(
     "Honest Calibration Critique",
     [
-      No vendor industry labels (single market intercept). Expanding factor covariance is conservative (`42.0%` vs. `34.3%` realized) and leaves volatility clustering ($Q(6)$ $p < 0.001$).
+      The vendor lacks industry labels. Model B predicts #pct(risk-b.predicted_vol) vs. #pct(risk-b.realized_gross_vol) 1/N vol., and rejects MZ on optimized portfolios (GMV #pexpr(risk-b-gmv.mz_joint_p), BL #pexpr(risk-b-bl.mz_joint_p), MaxDiv #pexpr(risk-b-maxdiv.mz_joint_p)) with clustering ($Q(6)$ $p < 0.001$).
     ],
   ),
 )
@@ -255,7 +259,7 @@
       "Allocators & Constraints (SLSQP, Eigenvalue Floor 10⁻¹⁰)",
       [
         - *MVO ($lambda = 5$):* $max w^T hat(mu)_t - (lambda/2) w^T hat(Sigma)_t w$ — trusts FM forecasts.
-        - *Black–Litterman:* Shrinks FM views ($tau = 0.05$, $Omega = 2tau"diag"(hat(Sigma))$) toward uniform equilibrium prior $Pi = lambda hat(Sigma) w_M$.
+        - *Black–Litterman:* Shrinks FM views toward the uniform equilibrium prior. With $Omega = 2tau"diag"(hat(Sigma))$, $tau$ cancels from the mean. MVO keeps the original covariance.
         - *GMV / MaxDiv / Risk Parity:* Ignore $hat(mu)_t$; rely solely on $hat(Sigma)_t$.
         - *A-Share Constraints:* Long-only ($w_i >= 0$), fully invested ($sum w_i = 1$), *10% single-name cap*, month-end tradability/blacklist screen.
         - *Delayed Execution:* Targets frozen at month-end `t`; fills simulated at *month `t+1` first trading close* (10 bp/side).
@@ -281,7 +285,7 @@
     #card(
       "Parameter Insight",
       [
-        Lower $lambda = 2$ scales FM exposure (MVO Sharpe `0.562`, BL `0.438`) but raises turnover to `10.1x`. Uniform BL beats market-cap prior across all $lambda$ by preserving small/mid-cap alpha.
+        The top-25 FM ranking baseline weights eligible names equally under the same execution rules. It tests how much MVO adds beyond ranking. The top 20 is a sensitivity check.
       ],
       fill: accent-bg,
     )
@@ -292,7 +296,7 @@
 // SLIDE 6: EMPIRICAL RESULTS — PERFORMANCE VS 1/N BENCHMARK
 // ============================================================================
 #pagebreak()
-#slide-title("2. Empirical Results · Out-of-Sample Performance", "MVO leads on return, Sharpe, Calmar & ES — but CI spans zero")
+#slide-title("2. Empirical Results · Out-of-Sample Performance", "MVO leads 1/N on point estimates, with a wide Sharpe interval")
 
 #grid(
   columns: (1.18fr, 0.95fr),
@@ -317,14 +321,14 @@
   card(
     "Benchmark Inference (Paired 6m Block Bootstrap)",
     [
-      MVO Sharpe gap vs. 1/N = *`+0.072`*, 95% CI *#sharpe-ci(mvo-test, 6)* (HAC alpha $t = #score(mvo-test.at("Alpha t-statistic"))$). Pointwise return lead is economically meaningful (`+3.0 pp`/yr) yet statistically unresolved.
+      MVO Sharpe gap vs. 1/N is *#score(mvo-test.at("Sharpe difference"))* (95% CI *#sharpe-ci(mvo-test, 6)*). The full-window CAGR gap is #pp(mvo-test.at("Excess annualized return")).
     ],
     fill: accent-bg,
   ),
   card(
-    "Cross-Strategy Takeaways",
+    "Same-Signal Comparison",
     [
-      *Black–Litterman* achieves lowest volatility (`33.9%`) and shallowest Max DD (`-47.6%`, Calmar `0.154`). *MaxDiv* significantly underperforms 1/N (Sharpe 95% CI #sharpe-ci(maxdiv-test, 6)).
+      The FM top 25 had Sharpe *#score(rank25.sharpe_ratio)* versus *#score(perf.at("Sharpe ratio"))* for MVO. Its Sharpe-gap interval is #sharpe-ci(rank25-test, 6). The exploratory top 20 had Sharpe #score(rank20.sharpe_ratio).
     ],
   ),
 )
@@ -348,18 +352,18 @@
     #card(
       "Subperiod Regime Patterns (MVO vs. 1/N)",
       [
-        - *2015 Boom/Crash:* MVO `+184.4%` vs. 1/N `+167.7%`; heavy suspension freezes (`68.5%`–`75.3%` peak frozen weight).
-        - *2018 De-Risking:* Both hit hard (`-38.1%` vs. `-34.9%`).
-        - *2021–2022 Drawdown:* MVO strongest relative window (`+25.3%` vs. `+10.7%`; Sharpe `0.849` vs. `0.441`).
-        - *2023–2024 Slump:* Small-cap/quant liquidity squeeze hurt MVO (`-18.4%` vs. `-9.0%`).
+        - *2015:* MVO #pct(subperiod(subperiod-mvo, "2015 crash and aftermath").total_return) vs. 1/N #pct(subperiod(subperiod-ew, "2015 crash and aftermath").total_return).
+        - *2018:* MVO #pct(subperiod(subperiod-mvo, "2018 de-risking").total_return) vs. 1/N #pct(subperiod(subperiod-ew, "2018 de-risking").total_return).
+        - *2021–2022:* MVO #pct(subperiod(subperiod-mvo, "2021-2022 drawdown").total_return) vs. 1/N #pct(subperiod(subperiod-ew, "2021-2022 drawdown").total_return).
+        - *2023–2024:* MVO #pct(subperiod(subperiod-mvo, "2023-2024").total_return) vs. 1/N #pct(subperiod(subperiod-ew, "2023-2024").total_return).
       ],
     )
     #v(12pt)
     #card(
       "Fat Tails & Operational Challenges",
       [
-        - Worst single-month loss reaches *30.8%* (MVO) to *31.9%* (1/N); Monthly ES 95% sits near *20%*.
-        - Frozen holdings occurred in *#mv-exec.MonthsWithFrozenHoldings* months for MVO (*#ew-exec.MonthsWithFrozenHoldings* for 1/N), causing drifted weights up to *#pct(mv-exec.MaxExecutedWeight)* above the 10% target cap.
+        - MVO historical ES 95% was *#pct(perf.at("Monthly historical ES 95%"))*. The worst month lost *#pct(perf.at("Worst monthly loss"))*.
+        - MVO frozen weight reached *#pct(mv-exec.MaxFrozenWeight)* on #mv-exec.MaxFrozenExecutionDate. The largest executed stock weight was #pct(mv-exec.MaxExecutedWeight).
       ],
       fill: accent-bg,
     )
@@ -370,7 +374,7 @@
 // SLIDE 8: CRITICAL ANALYSIS — ATTRIBUTION, COSTS & TURNOVER
 // ============================================================================
 #pagebreak()
-#slide-title("2. Empirical Results · Critical Analysis", "Signal tilt drives MVO; high turnover makes costs decisive")
+#slide-title("2. Empirical Results · Critical Analysis", "The ledger shows where relative returns and costs accrue")
 
 #grid(
   columns: (1.05fr, 1fr),
@@ -380,10 +384,10 @@
     #card(
       "Return & Risk Attribution (Parts 1–3 → Part 4)",
       [
-        - *MVO Return Split:* Gross active mean *#pp(mv-gap.gross_gap)/yr* = *#pp(mv-gap.signal_annualized)* forecast tilt ($t = 39.1$) + *#pp(mv-gap.timing_annualized)* timing/residual; extra fees subtract *#num(float(mv-gap.incremental_cost_drag) * 100, digits: 2) pp*.
-        - *Style Drivers:* MVO loaded negatively on liquidity (`-0.90`), residual vol (`-0.59`), and size (`-0.74`), plus positive momentum (`+0.35`).
-        - *Risk Split:* Common factors explain *#pct(risk-split.factor_variance_share)* of MVO variance (`97.7%` for 1/N) → explains why Risk Parity tracks 1/N (`0.79%` TE).
-        - *Why MaxDiv Failed:* Overweighted high-idiosyncratic-vol names → *#pp(maxdiv-gap.signal_annualized)* negative forecast tilt.
+        - *Realized gross gap:* #pp(mv-gap.gross_gap)/yr, split into #pp(mv-gap.pre_trade_gap_annualized) before fills and #pp(mv-gap.post_trade_gap_annualized) after fills.
+        - *Forecast alignment:* MVO target tilt was #pp(mv-gap.signal_annualized) ex ante. The observed liquidity loading was #score(mvo-liquidity.loading).
+        - *Risk snapshot at execution:* Common factors explain #pct(risk-split.factor_variance_share) of MVO variance and #pct(rp-risk.factor_variance_share) of Risk Parity variance (hence RP tracks 1/N at #pct(rp-test.at("Tracking error"), digits: 2) TE).
+        - *MaxDiv:* Ex-ante tilt #pp(maxdiv-gap.signal_annualized). Sharpe-gap interval versus 1/N #sharpe-ci(maxdiv-test, 6).
       ],
     )
   ],
@@ -402,11 +406,11 @@
     ))
     #v(14pt)
     #card(
-      "L1 Turnover Penalty Fix (c = 0.001)",
+      "L1 Turnover Penalty (c = 0.001)",
       [
-        Feeding marked holdings back into Part 3 cuts MVO turnover *7.89x → 6.16x* (`-22%`) and trims cumulative cost `7.63% → 5.95%`: \
-        - Net Sharpe: *0.398 → 0.401* · Calmar: *0.205 → 0.212* \
-        - Monthly ES 95%: *19.67% → 19.40%* · Max DD: *-52.0% → -50.4%*
+        Annual traded notional falls from *#num(perf.at("Annual turnover"), digits: 2)x* to *#num(mv-pen.annual_turnover, digits: 2)x*.
+        Net Sharpe moves from *#score(perf.at("Sharpe ratio"))* to *#score(mv-pen.sharpe_ratio)*.
+        The Sharpe-gap interval is #sharpe-ci(mv-pen-test, 6).
       ],
       fill: accent-bg,
     )
@@ -426,25 +430,25 @@
   card(
     "1. Cross-Sectional Regularization Beats Extrapolation",
     [
-      Rank-standardized, FDR-screened Fama–MacBeth ridge (`+0.127` IC) decisively beats stock-level historical means (`-0.065` IC). Pre-registered gating prevented adding noisy lagged accounting fields.
+      FM forecasts have higher Rank IC than historical means. The main allocator comparison fixes FM, with a separate chronological check for the accounting extension.
     ],
   ),
   card(
     "2. Align Allocator Assumptions With Signal Quality",
     [
-      MVO converted Part 1's ranking skill into `+3.0 pp`/yr CAGR and `+0.054` Calmar over 1/N. Ignoring returns in MaxDiv created structural anti-signal bets (`-3.1%` CAGR, `-74.2%` Max DD).
+      FM top-25 equal weighting produced a higher point estimate than MVO. The paired Sharpe interval is wide, so the incremental value of optimization remains uncertain.
     ],
   ),
   card(
     "3. Execution Frictions & Fat Tails Are First-Order",
     [
-      Same-close backtests hide look-ahead; A-share halts freeze positions for up to half the sample; 50 bp impact wipes out unpenalized MVO. L1 turnover penalties and ES 95% bridge theory and practice.
+      Exposure drifts through the delayed fill. Frozen shares consume the available budget and traded notional incurs fees. The L1 penalty reduces turnover.
     ],
   ),
   card(
     "4. Statistical Humility & Future Improvements",
     [
-      Even `+3.0 pp`/yr over 116 months sits inside wide block-bootstrap CIs — 1/N remains a tough bar. Next steps: point-in-time sector labels, GARCH factor volatilities, and a strict post-selection holdout.
+      The 116-month result concerns one preselected pool. Point-in-time industry and release data, dynamic risk forecasts, and an untouched future window would strengthen the evidence.
     ],
     fill: accent-bg,
   ),
@@ -466,7 +470,7 @@
       [
         - *Look-Ahead & Execution Audit:* Separating Dec 31 decisions from Jan 5 close fills; handling missing quotes & `300330.SZ` delisting.
         - *Part 1 Model Selection:* Why lagged accounting descriptors and regression trees did not replace 11-factor FM ridge.
-        - *Part 2 Covariance Trade-Offs:* Why Model B beats Sample on conditioning/history despite conservative vol & $Q(6)$ clustering.
+        - *Part 2 Covariance Trade-Offs:* Conditioning, similar QLIKE to Sample, and residual volatility clustering.
         - *Non-Normal Inference:* Circular block-bootstrap Sharpe CIs (3m/6m/12m) vs. Gaussian Memmel tests & ES 95%.
       ],
       fill: accent-bg,
@@ -486,6 +490,6 @@
       ),
     ))
     #v(14pt)
-    #small[Full code, 109 passing unit/architecture tests, and reproducible `manifest.json` included in repository submission.]
+    #small[Full code, 114 passing unit/architecture tests, and reproducible `manifest.json` included in repository submission.]
   ],
 )

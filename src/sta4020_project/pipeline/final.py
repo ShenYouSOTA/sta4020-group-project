@@ -20,9 +20,11 @@ import pandas as pd
 from ..part1 import forecasts as return_forecasts
 from ..part2 import risk
 from ..part4 import cli, report as evaluation_report
-from ..part4.backtest import run_close_backtest
+from ..part4.backtest import ranked_equal_weight, run_close_backtest
+from ..part4.metrics import sharpe_ratio
 from ..part4.diagnostics import (
-    MVO, final_attribution, high_coverage_portfolios, prediction_comparison, risk_comparison, table,
+    MVO, final_attribution, forecast_promotion, high_coverage_portfolios, prediction_comparison,
+    risk_comparison, table,
 )
 from ..shared.config import FinalExperimentConfig
 from ..shared.contracts import (
@@ -234,33 +236,82 @@ def run_final(
         forecast_weights[name] = w_path
 
     selection = prediction_comparison(forecast_dir, actual, data, expected.index, output)
-    sharpes = {name: table(result, "performance_summary").loc[MVO, "Sharpe ratio"]
-               for name, result in forecast_reports.items()}
-    selection.update(fm_mvo_sharpe=sharpes["fm"], extended_mvo_sharpe=sharpes["extended"])
-    selected = "extended" if (
-        selection["ic_gain_ci95"][0] > 0 and selection["high_coverage_ic_gain"] > 0
-        and sharpes["extended"] >= sharpes["fm"]
-    ) else "fm"
-    selection["selected"] = selected
     selection["high_coverage_years"] = high_coverage_portfolios(forecast_reports, data, output)
-    (report / "model_selection.json").write_text(json.dumps(selection, indent=2) + "\n")
     portfolio_tables = [
         table(evaluation, "performance_summary").assign(forecast=name)
         for name, evaluation in forecast_reports.items()
     ]
     pd.concat(portfolio_tables).rename_axis("model").to_csv(output / "forecast_portfolios.csv")
 
-    chosen = forecast_dir / f"{selected}.csv"
-    # Reuse already-optimized target weights for the selected forecast instead of re-solving SLSQP.
+    # Use the original FM for the full-window allocator comparison.
+    chosen = forecast_dir / "fm.csv"
     weights, _ = allocate(
         "final", chosen, broad, final=True,
-        reuse_weights=forecast_weights[selected], copy_to_final_dir=True,
+        reuse_weights=b_fm_weights, copy_to_final_dir=True,
     )
+    portfolio_targets = weights_to_wide(read_weights(weights))
+    reference_targets = portfolio_targets[MVO].reindex(columns=assets)
+    final_returns = table(report, "oos_returns", parse_dates=True)
+    rf = monthly_risk_free(data / "risk_free.csv", targets.values)
+    extended_returns = table(forecast_reports["extended"], "oos_returns", parse_dates=True)[MVO]
+    selection.update(
+        fm_mvo_sharpe=sharpe_ratio(final_returns[MVO], rf),
+        extended_mvo_sharpe=sharpe_ratio(extended_returns, rf),
+    )
+    development_months = max(24, len(targets) - 60)
+    evaluation_months = pd.DatetimeIndex(targets.iloc[development_months:])
+    development = forecast_promotion(
+        read_wide(output / "monthly_ic.csv"), development_months,
+        final_returns[MVO], extended_returns, rf,
+    )
+    selected = development["selected"]
+    # Before the decision, the policy holds FM. A promotion applies prospectively.
+    policy = reference_targets.copy()
+    if selected == "extended":
+        extended_targets = weights_to_wide(read_weights(forecast_weights["extended"]))[MVO]
+        later_origins = expected.index[development_months:]
+        policy.loc[later_origins, assets] = extended_targets.loc[later_origins, assets]
+    policy_result = run_close_backtest(policy, close_execution, cost_bps=cfg.part4.cost_bps)
+    benchmark = final_returns[cli.BENCHMARK]
+    holdout = pd.DataFrame({
+        "selected_policy": policy_result.returns,
+        "fm": final_returns[MVO],
+        cli.BENCHMARK: benchmark,
+    }).loc[evaluation_months]
+    holdout.to_csv(output / "forecast_holdout_returns.csv", index_label="Date")
+    pd.DataFrame([
+        {"Model": name, "Months": len(holdout), "Sharpe": sharpe_ratio(series, rf),
+         **evaluation_report.sharpe_comparison(series, holdout[cli.BENCHMARK], rf)}
+        for name, series in holdout.items() if name != cli.BENCHMARK
+    ]).to_csv(output / "forecast_holdout.csv", index=False)
+    selection.update(
+        selected=selected, main_forecast="fm", development=development,
+        evaluation_months=len(evaluation_months),
+        evaluation_start=str(evaluation_months[0].date()),
+        evaluation_end=str(evaluation_months[-1].date()),
+    )
+    (report / "model_selection.json").write_text(json.dumps(selection, indent=2) + "\n")
+
+    forecast = read_wide(chosen)
+    rank_metrics, rank_comparisons = [], []
+    rank_returns = {}
+    for count in (25, 20):
+        label = f"FM Top {count} Equal Weight"
+        rank_targets = ranked_equal_weight(forecast, shared_eligibility, count)
+        result = run_close_backtest(rank_targets, close_execution, name=label, cost_bps=cfg.part4.cost_bps)
+        rank_metrics.append({"Model": label, **result.metrics(risk_free=rf)})
+        rank_returns[label] = result.returns
+        for comparator in (cli.BENCHMARK, MVO):
+            rank_comparisons.append(
+                {"Model": label, "Benchmark": comparator,
+                 **evaluation_report.sharpe_comparison(result.returns, final_returns[comparator], rf)}
+            )
+    pd.DataFrame(rank_metrics).to_csv(output / "rank_baselines.csv", index=False)
+    pd.DataFrame(rank_comparisons).to_csv(output / "rank_baseline_comparisons.csv", index=False)
+    pd.DataFrame(rank_returns).to_csv(output / "rank_baseline_returns.csv", index_label="Date")
+
     turnover_experiment = None
     if mvo_turnover_penalty is not None:
-        forecast = read_wide(chosen)
-        reference_targets = weights_to_wide(read_weights(weights))[MVO].reindex(columns=assets)
-        rf = monthly_risk_free(data / "risk_free.csv", targets.values)
         coefficients = list(dict.fromkeys((0.0, mvo_turnover_penalty)))
         summaries, ledgers, targets_by_model, net_returns = [], [], [], {}
         for coefficient in coefficients:
@@ -310,8 +361,6 @@ def run_final(
         pd.DataFrame(summaries).to_csv(turnover_dir / "performance_summary.csv", index=False)
         pd.concat(ledgers).to_csv(turnover_dir / "execution.csv", index_label="Date")
         pd.concat(targets_by_model).to_csv(turnover_dir / "portfolio_weights.csv", index=False)
-        benchmark = table(report, "oos_returns")[cli.BENCHMARK]
-        benchmark.index = pd.to_datetime(benchmark.index)
         comparisons = [
             {"Model": model, "Benchmark": cli.BENCHMARK,
              **evaluation_report.sharpe_comparison(returns, benchmark, risk_free=rf)}
@@ -344,8 +393,9 @@ def run_final(
     pd.concat({name: table(result, "performance_summary") for name, (_, result) in risk_runs.items()},
               names=["method", "model"]).to_csv(output / "risk_portfolios.csv")
 
-    risk_comparison(risk_runs, report, expected, actual, data, output)
-    final_attribution(broad, report, expected, actual, output)
+    risk_comparison({method: path for method, (path, _) in risk_runs.items()},
+                    portfolio_targets, forecast, actual, data, output)
+    final_attribution(broad, report, forecast, actual, output)
     allocations = _audit_final_gates(chosen, broad, weights, output, targets, cfg.part3.max_weight, commands)
 
     archive = data / "addition/descriptors.zip"
@@ -380,9 +430,11 @@ def run_final(
             "decision": "after the decision month's final trading close",
             "fill": "next month's first trading close, subject to valid quote and trading flags",
             "returns": "calendar-month mark-to-market with old holdings until execution",
+            "budget": "Keep frozen shares; scale allowed targets only when their total exceeds available funds.",
             "availability": "Vendor release times are unavailable; inputs dated through month-end are assumed available before execution.",
         },
         "target_cap": cfg.part3.max_weight,
+        "main_forecast": "fm",
         "selected_forecast": selected,
         "reproduce": shlex.join([
             "uv", "run", "--locked", "--extra", "risk", "--extra", "final", "sta4020-run-final",

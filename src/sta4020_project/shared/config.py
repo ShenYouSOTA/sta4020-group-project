@@ -32,7 +32,6 @@ class Part3Config:
     max_weight: float = 0.10
     sensitivity_aversions: tuple[int, ...] = (2, 5, 10)
     sensitivity_priors: tuple[str, ...] = ("Uniform", "Market cap")
-    bl_tau: float = 0.05
 
 
 @dataclass(frozen=True)

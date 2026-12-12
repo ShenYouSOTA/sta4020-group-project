@@ -2,7 +2,7 @@
 
 [English](PLAN.md) | 简体中文
 
-**当前状态：** 最终规范流程（`final-tail-evaluation`）已在 50 只固定 A 股、116 期月度样本外收益（`2015-01-31` 至 `2024-08-31`）上全部运行完成，并通过产物契约校验与报告/演示文稿编译。
+**当前状态：** 最终规范流程（`final-reviewed`）已在 50 只固定 A 股、116 期月度样本外收益（`2015-01-31` 至 `2024-08-31`）上全部运行完成，并通过产物契约校验与报告/演示文稿编译。
 
 核心参考文档：
 - Part 1–4 金融市场假设总览：[MARKET_ASSUMPTIONS.zh-CN.md](MARKET_ASSUMPTIONS.zh-CN.md)
@@ -17,7 +17,7 @@
 | 汇报幻灯片 | 12 月 13 日 23:59:59 | 40% | 10 分钟汇报（含问答）；涵盖方法论、相对 `1/N` 的样本外核心指标（年化收益、波动率、夏普比率、Calmar 比率、最大回撤）与批判性分析。见[期末汇报指南](STA4020_Final_Presentation_Guideline_Fall2026.pdf)。 |
 | 最终报告 + 代码 + 数据 | 12 月 18 日 23:59:59 | 40% | 2,500–3,000 词书面报告（6 个必填章节：引言 10%、收益模型 20%、风险模型 20%、组合构建 20%、绩效评估 20%、结论 10%）、可复现代码及补充数据。见[期末报告指南](STA4020_Final_Report_Guideline_Fall2026.pdf)。 |
 
-全部报告数值均由单一锁定的最终流水线（`sta4020-run-final`）产出，配置与哈希完整记录于 [`part4_evaluation/reports/final-tail-evaluation/manifest.json`](../part4_evaluation/reports/final-tail-evaluation/manifest.json)。
+全部报告数值均由单一锁定的最终流水线（`sta4020-run-final`）产出，配置与哈希完整记录于 [`part4_evaluation/reports/final-reviewed/manifest.json`](../part4_evaluation/reports/final-reviewed/manifest.json)。
 
 ## 2. 项目进展
 
@@ -41,7 +41,7 @@
 
 - 50 只固定资产池于 `2014-12-30` 锁定（`artifacts/part1/P1_Candidate_Universe.csv`）；116 个预测基准日（`2014-12-31` .. `2024-07-31`）对应 116 个月实际收益（`2015-01-31` .. `2024-08-31`）。
 - 无界面构建（`sta4020-build-returns`）完整复现 11 因子 Fama–MacBeth 岭回归预测（`Rank IC +0.1270`，`ICIR 0.645`）、72 个月个股历史均值（`Rank IC -0.0650`）与预登记 6 个滞后财报描述变量扩展（`Rank IC +0.1294`）。
-- 预登记准入门槛否决了财报扩展（`IC 增量 +0.0024`，95% CI `[-0.0005, +0.0054]`，MVO 夏普 `0.398 -> 0.391`，见 [`model_selection.json`](../part4_evaluation/reports/final-tail-evaluation/model_selection.json)），最终选用 11 因子 FM 预测（`artifacts/part1/final-tail-evaluation/fm.csv`）。
+- 主表固定使用原 FM。扩展方案的晋级规则只读取前 56 个月并保留 FM，随后报告 60 个月回顾性留出表现。[模型选择](../part4_evaluation/reports/final-reviewed/model_selection.json)
 - 运行说明见 [Part 1 指南](../part1_return_model/README.md)；`uv run sta4020-check-artifacts` 核验 0 项契约错误。
 
 ### Part 2 — 协方差 / 风险模型（已完成）
@@ -49,17 +49,17 @@
 - 四类估计器——宽截面因子模型 B（主模型）、窄池因子模型 A、扩展样本协方差与 Ledoit–Wolf——均已在相同 116 个基准日运行完毕（`sta4020-build-risk`）。
 - 模型 B 自 `2005-02` 起每月选取前 800 只高流动性 A 股（初始含 119 期因子收益），以 $\sqrt{\text{mcap}}$ 加权约束 WLS 估计市场 + 8 大风格（单一市场行业截距），在 `116/116` 期严格正定（样本协方差仅 `89/116` 期正定）。
 - 自 `2023-05` 月末起，活跃估计剔除退市股 `300330.SZ`，冻结其退市前特异方差并清零交叉协方差。
-- 风险校准诊断（预测 vs 实际毛波动率、QLIKE、HAC Mincer–Zarnowitz、偏差检验、Ljung–Box $Q(6)$）记录于 [`risk_calibration.csv`](../part4_evaluation/reports/final-tail-evaluation/tables/risk_calibration.csv)。
+- 风险校准诊断（预测 vs 实际毛波动率、QLIKE、HAC Mincer–Zarnowitz、偏差检验、Ljung–Box $Q(6)$）记录于 [`risk_calibration.csv`](../part4_evaluation/reports/final-reviewed/tables/risk_calibration.csv)。
 
 ### Part 3 — 投资组合构建（已完成）
 
 - 五种组合（MVO、Black–Litterman、GMV、最大分散化、风险平价）在全部 116 个基准日运行完毕，统一执行纯多头满仓、单股 10% 目标上限与月末供应商可交易/黑名单掩码（`300330.SZ` 自 `2023-05` 起目标权重为 0）。
-- 规范权重存放于 `artifacts/part3/final-tail-evaluation/`，并同步产出风险厌恶系数（$\lambda \in \{2, 5, 10\}$）、Black–Litterman 先验（均匀 vs 市值）、协方差模型（B、A、样本、Ledoit–Wolf）、收益预测（FM、扩展、历史均值）以及 L1 换手惩罚 MVO（$c = 0.001$）全套敏感性实验。
+- 规范权重存放于 `artifacts/part3/final-reviewed/`，并同步产出风险厌恶系数（$\lambda \in \{2, 5, 10\}$）、Black–Litterman 先验（均匀 vs 市值）、协方差模型（B、A、样本、Ledoit–Wolf）、收益预测（FM、扩展、历史均值）以及 L1 换手惩罚 MVO（$c = 0.001$）全套敏感性实验。
 
 ### Part 4 — 评估与交付物（已完成）
 
-- 规范评估位于 [`part4_evaluation/reports/final-tail-evaluation/REPORT.md`](../part4_evaluation/reports/final-tail-evaluation/REPORT.md)，采用因果 `next_month_close` 延迟执行、Brent 求解的单边 10 bp 现金扣费及 `0 / 10 / 30 / 50 bp` 成本扫描。
-- 全面报告课程要求的五项核心指标（**年化收益率、年化波动率、夏普比率、Calmar 比率、最大回撤**），并补充**历史 95% 预期亏空（ES）**、**最差单月亏损**、**配对循环块自助法 95% 夏普差置信区间**（`4,000` 次抽样，主块长 6 个月，敏感性 3 个月与 12 个月）、**Newey–West HAC Alpha**、精确**信号 vs 择时/执行归因**、分阶段表格及权重/执行诊断。
+- 规范评估位于 [`part4_evaluation/reports/final-reviewed/REPORT.md`](../part4_evaluation/reports/final-reviewed/REPORT.md)，采用因果 `next_month_close` 延迟执行、Brent 求解的单边 10 bp 现金扣费及 `0 / 10 / 30 / 50 bp` 成本扫描。
+- 全面报告课程要求的五项核心指标（**年化收益率、年化波动率、夏普比率、Calmar 比率、最大回撤**），并补充**历史 95% 预期亏空（ES）**、**最差单月亏损**、**配对循环块自助法 95% 夏普差置信区间**（`4,000` 次抽样，主块长 6 个月，敏感性 3 个月与 12 个月）、**Newey–West HAC Alpha**、事前信号倾斜与成交前后账本归因、分阶段表格及权重/执行诊断。
 - 最终 PDF（`Final_Report.pdf`、`Final_Slides.pdf`）由 `docs/final_report.typ` 与 `docs/final_slides.typ` 直接读取规范 CSV 数据编译生成。
 
 ## 3. 产物接口
@@ -68,11 +68,11 @@
 
 | 文件 | 产出方 | 使用方 | 格式 |
 | --- | --- | --- | --- |
-| `artifacts/part1/final-tail-evaluation/fm.csv`（及 `artifacts/part1/P1_Expected_Returns.csv`） | Part 1 | Part 3 | 宽表：`Date` + 各资产列（下月预期简单收益率）。 |
+| `artifacts/part1/final-reviewed/fm.csv`（及 `artifacts/part1/P1_Expected_Returns.csv`） | Part 1 | Part 3 | 宽表：`Date` + 各资产列（下月预期简单收益率）。 |
 | `artifacts/part1/Actual_Returns.csv` | Part 1 | Part 3, Part 4 | 宽表，列相同；`Date` 为收益实现月末。 |
 | `artifacts/part1/P1_Candidate_Universe.csv` | Part 1 | 全部 | 50 只资产总名单。 |
-| `artifacts/part2/final-tail-evaluation/P2_Covariance.csv` | Part 2 | Part 3 | 长表：`Date`, `Asset_1`, `Asset_2`, `Covariance`。每期完整 `N × N` 对称正定块，月度单位。 |
-| `artifacts/part3/final-tail-evaluation/Portfolio_Weights.csv` | Part 3 | Part 4 | 长表：`Date`, `Model`, `Asset`, `Weight`。纯多头，按 `(Date, Model)` 权重和为 1，上限 10%。 |
+| `artifacts/part2/final-reviewed/P2_Covariance.csv` | Part 2 | Part 3 | 长表：`Date`, `Asset_1`, `Asset_2`, `Covariance`。每期完整 `N × N` 对称正定块，月度单位。 |
+| `artifacts/part3/final-reviewed/Portfolio_Weights.csv` | Part 3 | Part 4 | 长表：`Date`, `Model`, `Asset`, `Weight`。纯多头，按 `(Date, Model)` 权重和为 1，上限 10%。 |
 | `artifacts/part3/OOS_Portfolio_Returns.csv` | Part 3 | Part 4 | `Date`, `Model`, `Portfolio_Return`（仅作核对；Part 4 通过 `next_month_close` 日度回测重算）。 |
 
 契约规则：
@@ -90,7 +90,7 @@
 - **Part 1 — 收益率模型：** 完成三级预测阶梯（历史均值、11 因子 FM 岭回归、6 个滞后财报扩展）、预登记准入门槛及 `2014-12-31` 前选池隔离核验。
 - **Part 2 — 风险模型：** 完成 800 股宽截面 WLS 因子模型（模型 B）与模型 A、样本协方差、Ledoit–Wolf 对比；8 个 MAD 截尾风格（规则见[评估文档](ADDITION_DATA_ASSESSMENT.zh-CN.md) §4.1）；`300330.SZ` 退市方差冻结；样本外波动率、QLIKE、MZ 与 Ljung–Box $Q(6)$ 校准诊断。
 - **Part 3 — 投资组合构建：** `part3_portfolio/Part3.py` 实现五种优化器、10% 上限、供应商掩码、风险厌恶与 BL 先验敏感性及 L1 换手惩罚 MVO（$c = 0.001$）。
-- **Part 4 — 评估：** 因果延迟执行（`next_month_close`）、含 Calmar 比率的五项核心指标、厚尾历史 95% ES 与最差月损、配对循环块自助法夏普差置信区间（3m/6m/12m）、Newey–West HAC Alpha、精确 `gap = signal + timing` 归因、0–50 bp 成本扫描、分阶段拆解与权重/执行诊断。
+- **Part 4 — 评估：** 因果延迟执行（`next_month_close`）、含 Calmar 比率的五项核心指标、厚尾历史 95% ES 与最差月损、配对循环块自助法夏普差置信区间（3m/6m/12m）、Newey–West HAC Alpha、成交前后账本归因、0–50 bp 成本扫描、分阶段拆解与权重/执行诊断。
 
 **依赖顺序：** `data -> Part 1 预测 -> Part 2 协方差 -> Part 3 权重 -> Part 4 报告 -> Typst PDF`
 
@@ -100,7 +100,7 @@
 | --- | --- | --- | --- |
 | R1 | 模型 A 早期历史偏短；模型 B 采用宽截面市值基准。 | 协方差偏差随市场状态与基准变化。 | 在相同日历与 `1/N` 路径上对比模型 B、A、样本与 Ledoit–Wolf。 |
 | R2 | 所有供应商数据缺失行业分类。 | 行业块退化为单一市场截距。 | 在 [MARKET_ASSUMPTIONS.zh-CN.md](MARKET_ASSUMPTIONS.zh-CN.md) §2.3 与最终报告局限中显式披露；依赖八个风格因子。 |
-| R3 | 单元测试模拟数据仅 24 个月。 | 不足课程 60 个月要求。 | 仅作单元测试冒烟校验；报告严格引用 `part4_evaluation/reports/final-tail-evaluation/`。 |
+| R3 | 单元测试模拟数据仅 24 个月。 | 不足课程 60 个月要求。 | 仅作单元测试冒烟校验；报告严格引用 `part4_evaluation/reports/final-reviewed/`。 |
 | R4 | 跨部分资产池不一致。 | 权重错配。 | 以 `P1_Candidate_Universe.csv` 为准，`checks.py` 强制严格交集校验。 |
 | R5 | 选池、财报滞后或调仓时点前视偏差。 | 样本外结论失效。 | 倒数第二交易日 Part 1 信号、1 个月财报滞后、形成期 Part 2 选样与 `next_month_close` 延迟执行并经单元测试审计。 |
 | R6 | 停牌/不可交易股票进入组合。 | 成交失真、收益虚高。 | Part 3 应用 `BLACKLIST`/`UNTRADABLE` 掩码；Part 4 冻结受限持仓并记录零息现金。 |
@@ -119,7 +119,7 @@
 
 ~~~bash
 uv run sta4020-check-data
-uv run --locked --extra risk --extra final sta4020-run-final --tag final-tail-evaluation-replay --mvo-turnover-penalty 0.001
+uv run --locked --extra risk --extra final sta4020-run-final --tag final-reviewed-replay --mvo-turnover-penalty 0.001
 ~~~
 
 ## 7. 决策记录
@@ -133,6 +133,7 @@ uv run --locked --extra risk --extra final sta4020-run-final --tag final-tail-ev
 | 2026-11-22 | 预登记 6 个滞后 1 个月的财报描述变量及三条件晋级门槛。 | 防范前视与多重检验过拟合；经检验未达标，保留 11 因子 FM。 |
 | 2026-11-29 | 采用 `next_month_close` 因果延迟执行与 L1 换手惩罚 MVO 敏感性（`c = 0.001`）。 | 消除同收盘执行前视，并验证有效降换手路径（`7.89x -> 6.16x`）。 |
 | 2026-11-29 | 将历史 95% ES、最差月损、Calmar 比率与配对循环块自助法夏普差置信区间（3m/6m/12m）确立为 Part 4 规范评估（`final-tail-evaluation`）。 | 完整对齐期末报告与汇报指南，应对 A 股非正态厚尾与序列相关特征。 |
+| 2026-12-12 | 修正冻结资金分配和期初净值回撤，补齐排序基准与 56/60 时间切分。 | 新规范标签 `final-reviewed`，同步风险校准和成交前后归因。 |
 
 ## 8. 完成标准
 

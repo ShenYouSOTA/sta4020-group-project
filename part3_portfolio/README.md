@@ -30,6 +30,8 @@ For delayed execution, pass `--weights-only` and evaluate the targets with Part 
 
 ## MVO turnover experiment
 
+The final run also compares MVO with monthly equal weights on the top 25 and top 20 eligible FM scores. Both controls share the execution dates, eligibility masks, and fee model. The 1/N benchmark remains the primary reference. The BL mean uses a relative view-error matrix of $2\,\mathrm{diag}(\Sigma)$ because the common $\tau$ scale cancels. The optimizer uses the original covariance. [Experiment design](../docs/FINAL_EXPERIMENT_DESIGN.md)
+
 Use `sta4020-run-final --tag final-mvo-turnover --mvo-turnover-penalty 0.001`
 in the locked risk and final environment. The combined run feeds the actual
 positions and cash from Part 4 back into the next month's Part 3 decision.

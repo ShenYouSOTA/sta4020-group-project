@@ -10,7 +10,7 @@ English | [简体中文](README.zh-CN.md)
 [![uv](https://img.shields.io/badge/env-uv-6e40c9)](https://docs.astral.sh/uv/)
 [![Typst](https://img.shields.io/badge/docs-Typst-239dad)](docs/final_report.typ)
 [![OOS Window](https://img.shields.io/badge/OOS-116%20months%20%7C%2050%20stocks-2e7d32)](#key-results)
-[![Tests](https://img.shields.io/badge/tests-109%20passed-2e7d32)](tests/)
+[![Tests](https://img.shields.io/badge/tests-114%20passed-2e7d32)](tests/)
 
 [Deliverables & Previews](#deliverables--previews) · [Key Results](#key-results) · [Market Assumptions](#core-financial-market-assumptions) · [Architecture](#architecture) · [Quick Start](#quick-start) · [Reproduce Final](#reproduce-final-experiment) · [TODO](#todo--known-issues)
 
@@ -26,10 +26,10 @@ Click any thumbnail or link below to view the compiled PDFs and specifications d
 
 | Deliverable | Direct Preview / Doc | Source (Typst) | Notes |
 | --- | --- | --- | --- |
-| **Final Report** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 6 sections (2,500–3,000 words) aligned with [Final Report Guideline](docs/STA4020_Final_Report_Guideline_Fall2026.pdf); bound to `final-tail-evaluation` (`manifest.json`) |
+| **Final Report** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 6 sections (2,500–3,000 words) aligned with [Final Report Guideline](docs/STA4020_Final_Report_Guideline_Fall2026.pdf); bound to `final-reviewed` (`manifest.json`) |
 | **Presentation Slides** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | [final_slides.typ](docs/final_slides.typ) | 10-slide 10-minute 16:9 deck aligned with [Final Presentation Guideline](docs/STA4020_Final_Presentation_Guideline_Fall2026.pdf) |
 | **Market Assumptions** | [MARKET_ASSUMPTIONS.md](docs/MARKET_ASSUMPTIONS.md) | — | Core financial assumptions, modeling choices & empirical boundaries ([中文](docs/MARKET_ASSUMPTIONS.zh-CN.md)) |
-| **Experiment Design** | [FINAL_EXPERIMENT_DESIGN.md](docs/FINAL_EXPERIMENT_DESIGN.md) | — | Pre-registered selection, risk calibration & next-session execution rules |
+| **Experiment Design** | [FINAL_EXPERIMENT_DESIGN.md](docs/FINAL_EXPERIMENT_DESIGN.md) | — | Chronological model selection, risk calibration & next-session execution rules |
 | **Engineering Plan** | [PLAN.md](docs/PLAN.md) | — | Deadlines, CSV contracts, work breakdown & risks |
 | **Course Guidelines** | [Report](docs/STA4020_Final_Report_Guideline_Fall2026.pdf) · [Presentation](docs/STA4020_Final_Presentation_Guideline_Fall2026.pdf) · [Project](docs/STA4020_Final_Project_Guideline_Fall2026.pdf) | — | Official STA4020 Fall 2026 project, report & presentation guidelines |
 
@@ -84,18 +84,18 @@ Click any thumbnail or link below to view the compiled PDFs and specifications d
 
 ## Key Results
 
-Canonical `final-tail-evaluation` results across **116 realized months** (Jan 2015 – Aug 2024), **50 fixed A-shares**, **10% single-name cap**, **next-session close fills**, **10 bp/side** cash-funded costs, and frozen suspended holdings:
+Canonical `final-reviewed` results across **116 realized months** (Jan 2015 – Aug 2024), **50 fixed A-shares**, **10% single-name cap**, **next-session close fills**, **10 bp/side** cash-funded costs, and frozen suspended holdings:
 
 | Strategy | Net Ann. Return | Ann. Volatility | Sharpe Ratio | Calmar Ratio | Max Drawdown | Monthly ES 95% | Ann. Turnover |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Mean–Variance Optimization** | **10.7%** | 36.0% | **0.398** | **0.205** | -52.0% | **19.7%** | 7.89x |
-| **1/N (Eligible Benchmark)** | 7.7% | 34.3% | 0.326 | 0.151 | -51.0% | 20.0% | 1.12x |
-| **Risk Parity** | 7.4% | 34.1% | 0.317 | 0.145 | -50.6% | 20.1% | **1.01x** |
-| **Black–Litterman** | 7.3% | **33.9%** | 0.316 | 0.154 | **-47.6%** | 20.5% | 4.15x |
-| **Global Minimum Variance** | 3.5% | 34.0% | 0.211 | 0.071 | -49.7% | 21.9% | 3.46x |
-| **Maximum Diversification** | -3.1% | 37.2% | 0.041 | -0.041 | -74.2% | 21.5% | 2.48x |
+| **Mean–Variance Optimization** | 11.0% | 36.0% | 0.406 | 0.211 | -52.1% | 19.7% | 7.90x |
+| **1/N (Eligible Benchmark)** | 7.9% | 34.4% | 0.331 | 0.155 | -51.0% | 20.2% | 1.08x |
+| **Risk Parity** | 7.5% | 34.2% | 0.322 | 0.149 | -50.7% | 20.2% | 0.97x |
+| **Black–Litterman** | 7.7% | 33.9% | 0.325 | 0.161 | -47.6% | 20.5% | 4.14x |
+| **Global Minimum Variance** | 3.8% | 34.0% | 0.218 | 0.075 | -49.9% | 22.0% | 3.43x |
+| **Maximum Diversification** | -2.8% | 37.3% | 0.049 | -0.038 | -73.5% | 21.5% | 2.45x |
 
-> **Inference & Turnover Sensitivity:** MVO's pointwise Sharpe advantage over 1/N is not statistically distinct from zero, with a paired 6-month block-bootstrap 95% Sharpe-difference CI of `[-0.125, +0.267]`. Adding an L1 turnover penalty (`c = 0.001`) cuts MVO turnover from `7.89x` to `6.16x` while lifting net Sharpe (`0.398 -> 0.401`), raising Calmar (`0.205 -> 0.212`), and trimming Monthly ES 95% (`19.67% -> 19.40%`).
+The MVO Sharpe-gap 95% interval against 1/N is `[-0.123, +0.268]`. The L1 penalty reduces annual traded notional from `7.90x` to `6.16x`. The same-signal FM top-25 and top-20 equal-weight baselines have Sharpes of `0.460` and `0.543`. Both paired intervals against MVO include zero.
 
 <p align="center">
   <img src="docs/previews/wealth.png" alt="Out-of-sample cumulative net wealth" width="82%" />
@@ -105,10 +105,10 @@ Canonical `final-tail-evaluation` results across **116 realized months** (Jan 20
 
 | Part | Core Market Assumption | Modeling Decision | Empirical Evidence / Boundary |
 | --- | --- | --- | --- |
-| **Part 1 (Return)** | Cross-sectional A-share alpha is roughly linear in ranked style/technical descriptors, noisy under multiple testing, and subject to reporting lag. | Broad eligible cross-section rank scoring, Benjamini–Yekutieli (`q = 0.1`) screening, and 72-month expanding Fama–MacBeth ridge (`λ = 0.1`); 1-month lagged accounting candidates gated by a pre-registered rule. | Baseline FM delivers mean Rank IC `0.127` (ICIR `0.645`) vs `-0.065` for trailing historical mean; accounting extension (`0.129`) is not promoted. Same 116-month window selects and evaluates; 1-month lag cannot rule out vendor restatements. |
-| **Part 2 (Risk)** | A-share co-movement is governed by persistent market/style factors plus weakly correlated idiosyncratic variance, with regime volatility clustering. | Broad-universe Barra-style WLS factor model (up to 800 largest eligible A-shares from 2005-01, 8 styles) with expanding factor covariance and fixed-pool residual variances; compared against narrow factor, sample, and Ledoit–Wolf. | Positive-definite in all `116/116` months (sample covariance fails in 27 months), but expanding covariance over-forecasts 1/N realized vol (`42.0%` vs `34.3%`) and misses short-horizon vol clustering (Ljung–Box `p < 0.001`). |
-| **Part 3 (Portfolio)** | Long-only mean–variance utility with single-name caps trades expected alpha against covariance error and rebalance frictions. | Five long-only allocators (`w_i <= 10%`, `λ = 5.0`, BL `τ = 0.05` with uniform prior) restricted to month-end tradable stocks; L1 turnover penalty (`c = 0.001`) tested for MVO. | Signal-driven MVO leads return (`10.7%`) and Sharpe (`0.398`) at `7.89x` turnover; `c = 0.001` cuts turnover to `6.16x` and lifts Sharpe to `0.401`. Risk-only GMV and MaxDiv lag 1/N under high A-share factor co-movement. |
-| **Part 4 (Evaluation & Execution)** | Month-end signals cannot fill retroactively at month-end close; A-share suspensions, blacklists, delistings, and linear fees govern net fat-tailed outcomes. | Targets frozen at month-end close and filled at next month's first trading close; 10 bp/side cash-funded fees, frozen unquoted/untradable holdings, zero-yield cash, Monthly ES 95%, and 6-month block-bootstrap CIs. | Linear 10 bp costs omit market impact and daily price limits; vendor release timestamps are absent (assumes month-end data availability before closing-auction cutoff); MVO vs 1/N Sharpe CI `[-0.125, +0.267]` spans zero. |
+| **Part 1 (Return)** | Cross-sectional A-share alpha is roughly linear in ranked style/technical descriptors, noisy under multiple testing, and subject to reporting lag. | Broad eligible cross-section rank scoring, Benjamini–Yekutieli (`q = 0.1`) screening, and 72-month expanding Fama–MacBeth ridge (`λ = 0.1`); 1-month lagged accounting candidates gated by a chronological gate. | The main table fixes the original FM. A 56-month development gate retains FM and the next 60 months provide a retrospective check. Vendor data vintages remain unverified. |
+| **Part 2 (Risk)** | A-share co-movement is governed by persistent market/style factors plus weakly correlated idiosyncratic variance, with regime volatility clustering. | Broad-universe Barra-style WLS factor model (up to 800 largest eligible A-shares from 2005-01, 8 styles) with expanding factor covariance and fixed-pool residual variances; compared against narrow factor, sample, and Ledoit–Wolf. | Model B is positive definite at all 116 origins. The fixed-target 1/N calibration gives 42.3% predicted and 35.6% realized annual volatility. |
+| **Part 3 (Portfolio)** | Long-only mean–variance utility with single-name caps trades expected alpha against covariance error and rebalance frictions. | Five long-only allocators (`w_i <= 10%`, `λ = 5.0`, BL with uniform prior) restricted to month-end tradable stocks; L1 turnover penalty (`c = 0.001`) tested for MVO. | Net Sharpe was 0.406 for MVO and 0.331 for 1/N. Ranking equal weights provide an additional same-signal control. |
+| **Part 4 (Evaluation & Execution)** | Month-end signals cannot fill retroactively at month-end close; A-share suspensions, blacklists, delistings, and linear fees govern net fat-tailed outcomes. | Targets frozen at month-end close and filled at next month's first trading close; 10 bp/side cash-funded fees, frozen unquoted/untradable holdings, zero-yield cash, Monthly ES 95%, and 6-month block-bootstrap CIs. | Tradable targets scale only if cash is insufficient, and drawdown includes initial NAV. Vendor release times and realized fill sizes are unavailable. The MVO Sharpe-gap interval is `[-0.123, +0.268]`. |
 
 For the full mathematical specification, institutional rationale, and implementation boundaries, see [docs/MARKET_ASSUMPTIONS.md](docs/MARKET_ASSUMPTIONS.md) ([简体中文](docs/MARKET_ASSUMPTIONS.zh-CN.md)).
 
@@ -144,7 +144,7 @@ flowchart TD
 | `artifacts/` | Cross-part CSV contracts (`part1/`, `part2/`, `part3/`, `sample/`) | Shared |
 | `data/` | Raw course data (~530 MB + 609 MB descriptors, untracked); see [data/README.md](data/README.md) | Shared |
 | `docs/` | Guidelines, market assumptions, plan, Typst sources, PDFs (`deliverables/`) & PNGs (`previews/`) | Shared |
-| `tests/` | Unit & AST architecture tests (109 tests total with `part2_risk_model/tests`) | Shared |
+| `tests/` | Unit & AST architecture tests (114 tests total with `part2_risk_model/tests`) | Shared |
 
 ## Quick Start
 
@@ -171,10 +171,10 @@ Replay the full canonical run (4 covariance estimators, return model selection, 
 
 ```bash
 OPENBLAS_NUM_THREADS=1 uv run --locked --extra risk --extra final sta4020-run-final \
-  --tag final-tail-evaluation-replay --mvo-turnover-penalty 0.001
+  --tag final-reviewed-replay --mvo-turnover-penalty 0.001
 ```
 
-[docs/final_tables.typ](docs/final_tables.typ) defaults to `tag="final-tail-evaluation"`. Compile PDFs and refresh README previews with [Typst](https://typst.app/) (pass `--input tag=final-tail-evaluation-replay` to bind a custom replay tag):
+[docs/final_tables.typ](docs/final_tables.typ) defaults to `tag="final-reviewed"`. Compile PDFs and refresh README previews with [Typst](https://typst.app/) (pass `--input tag=final-reviewed-replay` to bind a custom replay tag):
 
 ```bash
 # Compile report and slides
@@ -220,12 +220,11 @@ Pass `--descriptors /path/to/descriptors.pkl` to reuse an unpacked copy of `data
 
 ## TODO & Known Issues
 
-**Completed:** Separated month-end decisions from next-session close fills ([order timing](docs/FINAL_EXPERIMENT_DESIGN.md#order-timing)), required valid fill quotes across all strategies and 1/N ([execution_calendar.py](src/sta4020_project/shared/execution_calendar.py) · [tests](tests/test_delayed_execution.py)), and guarded completed `manifest.json` report directories against overwrites ([report.py](src/sta4020_project/part4/report.py) · [tests](tests/test_report.py)).
+**Completed:** Separated month-end decisions from next-session close fills ([order timing](docs/FINAL_EXPERIMENT_DESIGN.md#4-order-timing--delayed-execution-next_month_close)), required valid fill quotes across all strategies and 1/N ([execution_calendar.py](src/sta4020_project/shared/execution_calendar.py) · [tests](tests/test_delayed_execution.py)), and guarded completed `manifest.json` report directories against overwrites ([report.py](src/sta4020_project/part4/report.py) · [tests](tests/test_report.py)).
 
 Remaining engineering and design items:
 
-- [ ] **P2 · Anchor max drawdown to `1.0`** ([metrics.py](src/sta4020_project/part4/metrics.py), [Part3.py](part3_portfolio/Part3.py)): `[-20%, +10%]` currently reports `0%` instead of `-20%` (full-sample net MDDs are unchanged; 2021 MVO subperiod MDD corrects from `-5.15%` to `-9.50%`).
 - [ ] **P2 · Move strict 1-to-1 next-month check into shared contracts** ([contracts.py](src/sta4020_project/shared/contracts.py), [Part3.py](part3_portfolio/Part3.py), [final.py](src/sta4020_project/pipeline/final.py)): catch missing intermediate return months in `audit` before Part 4 fails late.
-- [ ] **P2 · Wire `FinalExperimentConfig` downstream**: connect `part1`, `part2`, `bl_tau`, and `cost_sweep` fields directly to pipeline execution.
+- [ ] **P2 · Wire `FinalExperimentConfig` downstream**: connect `part1`, `part2`, and `cost_sweep` fields directly to pipeline execution.
 - [ ] **P2 · Extend 6-cutoff look-ahead replay upstream** ([features.py](src/sta4020_project/part1/features.py), [broad_risk.py](src/sta4020_project/part2/broad_risk.py), [Part3.py](part3_portfolio/Part3.py)): extend Part 4's future-return perturbation test to feature, covariance, and weight generation.
-- [ ] **Design · Separate model selection from final holdout & audit restatements** ([final.py](src/sta4020_project/pipeline/final.py), [final_report.typ](docs/final_report.typ)): current 116-month window handles both forecast selection and reporting, and a 1-month lag cannot rule out vendor restatement back-filling ([CFA Institute](https://rpc.cfainstitute.org/-/media/documents/article/rf-brief/investment-model-validation.pdf)).
+- [ ] **Design · Verify announcement times and historical data vintages.** The retrospective chronological holdout isolates the selection window. A genuinely untouched evaluation and point-in-time vendor vintages remain open.

@@ -1,5 +1,9 @@
 # Part 4 回测审计
 
+## 2026-12-12 修正状态
+
+下文保留早期同收盘版本的审计记录。当前 [final-reviewed](../part4_evaluation/reports/final-reviewed/REPORT.md) 在次月首个交易日收盘模拟成交，缺价时冻结持仓。冻结仓位先占用资金，可交易目标只在资金不足时缩放。新结果以期初净值 1 计算回撤，风险校准使用同期限的固定目标组合，收益账本报告成交前后贡献。MVO 最大冻结比例 68.5% 出现在 2020-02-03。主表固定原 FM，财报扩展只以早期 56 个月决定是否晋级，再在后续 60 个月评估。供应商历史版本、竞价截止前的数据可用性和订单容量仍无法从现有数据核实。[实验协议](FINAL_EXPERIMENT_DESIGN.md)
+
 ## 开源框架与验证资料
 
 - **决策与成交时点。** Backtrader 默认市价单在下一根 bar 开盘成交，策略读到的已收盘 bar 已经结束。LEAN 按事件时间交付数据，收盘竞价单须在适用的截止时间前提交，实际成交价格在收盘后才能确认。对本项目而言，月末收盘成交要求在下单截止时点前冻结预测、协方差、交易资格和订单规模。若采用次日收盘成交，应按实际成交端点重算持有期收益。[Backtrader 订单执行](https://www.backtrader.com/docu/order-creation-execution/order-creation-execution/#order-execution-logic) · [LEAN 事件流](https://www.quantconnect.com/docs/v2/writing-algorithms/key-concepts/algorithm-engine#05-Batch-vs-Stream-Analysis) · [LEAN 收盘竞价单](https://www.quantconnect.com/docs/v2/writing-algorithms/trading-and-orders/order-types/market-on-close-orders)

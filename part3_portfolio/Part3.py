@@ -229,13 +229,12 @@ def black_litterman(mu, sigma: np.ndarray, *,
     market_weights = np.ones(n) / n if market_weights is None else market_weights
     prior = risk_aversion * sigma @ market_weights
 
-    tau = 0.05
-    P = np.eye(n)
-    Q = np.asarray(mu, dtype=float) - risk_free
-    omega = np.diag(np.diag(tau * sigma) / 0.5)
-
-    middle = P @ (tau * sigma) @ P.T + omega
-    return risk_free + prior + tau * sigma @ P.T @ np.linalg.solve(middle, Q - P @ prior)
+    views = np.asarray(mu, dtype=float) - risk_free
+    # With absolute views and Omega = 2 * tau * diag(Sigma), tau cancels.
+    relative_view_error = 2.0 * np.diag(np.diag(sigma))
+    return risk_free + prior + sigma @ np.linalg.solve(
+        sigma + relative_view_error, views - prior,
+    )
 
 
 # =====================================
@@ -257,7 +256,7 @@ def performance_summary(returns, *, periods_per_year: int = PERIODS_PER_YEAR,
         "Annualized Return": annual_return,
         "Annualized Volatility": deviation * np.sqrt(periods_per_year),
         "Sharpe Ratio": sharpe,
-        "Maximum Drawdown": (wealth / wealth.cummax() - 1.0).min(),
+        "Maximum Drawdown": (wealth / wealth.cummax().clip(lower=1.0) - 1.0).min(),
     })
 
 
@@ -352,7 +351,7 @@ def build_portfolios(expected: pd.DataFrame, actual: pd.DataFrame,
                 continue
 
             next_date = future_dates[0]
-            realised = actual.loc[next_date]
+            realised = actual.loc[next_date, active]
             if realised.isna().any():
                 continue
 
@@ -360,7 +359,7 @@ def build_portfolios(expected: pd.DataFrame, actual: pd.DataFrame,
                 return_records.append({
                     "Date": next_date,
                     "Model": model,
-                    "Portfolio_Return": float(weights @ realised[active].to_numpy(dtype=float)),
+                    "Portfolio_Return": float(weights @ realised.to_numpy(dtype=float)),
                 })
 
         except (ValueError, FileNotFoundError, np.linalg.LinAlgError) as error:

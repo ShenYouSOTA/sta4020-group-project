@@ -22,7 +22,8 @@ from ..shared.contracts import DATE
 
 def decompose(weights: pd.DataFrame, expected: pd.DataFrame, realised: pd.DataFrame,
               mapping: pd.Series, *, benchmark_weights: pd.DataFrame | None = None,
-              gross_returns: tuple[pd.Series, pd.Series] | None = None) -> pd.DataFrame:
+              gross_returns: tuple[pd.Series, pd.Series] | None = None,
+              execution: tuple[pd.DataFrame, pd.DataFrame] | None = None) -> pd.DataFrame:
     """Per-month gap decomposition for one model."""
     assets = list(realised.columns)
     rows = []
@@ -44,20 +45,28 @@ def decompose(weights: pd.DataFrame, expected: pd.DataFrame, realised: pd.DataFr
             float(gross_returns[0].loc[target]), float(gross_returns[1].loc[target]))
         gap = portfolio - benchmark
         signal = float(tilt @ mu_centred)
-        rows.append({
+        row = {
             "origin": origin,
             "realised_date": target,
             "portfolio": portfolio,
             "benchmark": benchmark,
             "gap": gap,
             "signal": signal,
-            "timing": gap - signal,
+            "forecast_residual": gap - signal,
             "forecast_dispersion": float(mu[eligible].std(ddof=1)),
             "realised_dispersion": float(r[eligible].std(ddof=1)),
-        })
+        }
+        if execution is not None:
+            pre, post = execution[0].loc[origin, ["pre_trade_return", "post_trade_return"]]
+            base_pre, base_post = execution[1].loc[origin, ["pre_trade_return", "post_trade_return"]]
+            row["pre_trade_gap"] = pre - base_pre
+            row["post_trade_gap"] = (1 + pre) * post - (1 + base_pre) * base_post
+        rows.append(row)
     frame = pd.DataFrame(rows).set_index("realised_date").sort_index()
-    if not np.allclose(frame["gap"], frame["signal"] + frame["timing"], atol=1e-12):
-        raise ValueError("gap decomposition does not add up")
+    if execution is not None and not np.allclose(
+        frame["gap"], frame["pre_trade_gap"] + frame["post_trade_gap"], atol=1e-12,
+    ):
+        raise ValueError("ledger contributions do not reconcile with the gross return gap")
     return frame
 
 
@@ -65,52 +74,54 @@ def summarise(decomposition: pd.DataFrame, periods_per_year: int = 12) -> dict:
     """Average monthly contributions, annualised, and their share of the gap."""
     gap = decomposition["gap"].mean() * periods_per_year
     signal = decomposition["signal"].mean() * periods_per_year
-    timing = decomposition["timing"].mean() * periods_per_year
-    total = abs(signal) + abs(timing)
-    return {
+    residual = decomposition["forecast_residual"].mean() * periods_per_year
+    total = abs(signal) + abs(residual)
+    summary = {
         "gap_annualized": gap,
         "signal_annualized": signal,
-        "timing_annualized": timing,
+        "forecast_residual_annualized": residual,
         "signal_share": abs(signal) / total if total else float("nan"),
         "gap_hit_rate": float((decomposition["gap"] > 0).mean()),
-        "signal_t_stat": _tstat(decomposition["signal"]),
-        "timing_t_stat": _tstat(decomposition["timing"]),
         "mean_forecast_dispersion": float(decomposition["forecast_dispersion"].mean()),
         "mean_realised_dispersion": float(decomposition["realised_dispersion"].mean()),
     }
-
-
-def _tstat(series: pd.Series) -> float:
-    deviation = series.std(ddof=1)
-    return float(series.mean() / (deviation / np.sqrt(len(series)))) if deviation > 0 else float("nan")
+    if "pre_trade_gap" in decomposition:
+        summary["pre_trade_gap_annualized"] = decomposition["pre_trade_gap"].mean() * periods_per_year
+        summary["post_trade_gap_annualized"] = decomposition["post_trade_gap"].mean() * periods_per_year
+    return summary
 
 
 def weight_diagnostics(weights: pd.DataFrame, expected: pd.DataFrame,
-                       mapping: pd.Series | None = None) -> pd.DataFrame:
+                       mapping: pd.Series | None = None, *,
+                       realized_turnover: pd.Series | None = None) -> pd.DataFrame:
     """Concentration, turnover and forecast alignment of one weight path."""
     assets = [column for column in weights.columns if column in expected.columns]
     rows = []
     previous = None
     for origin in weights.index:
         w = weights.loc[origin].reindex(assets).to_numpy(dtype=float)
-        share = w / w.sum() if w.sum() else w
+        invested = float(w.sum())
+        share = w / invested if invested > 0 else w
         hhi = float((share ** 2).sum())
         record = {
             "origin": origin,
             "hhi": hhi,
             "effective_n": 1.0 / hhi if hhi else 0.0,
-            "max_weight": float(share.max()),
-            "non_zero": int((share > 1e-9).sum()),
-            "turnover": float(0.5 * np.abs(share - previous).sum()) if previous is not None else float("nan"),
+            "max_weight": float(w.max()),
+            "cash_weight": float(max(0.0, 1.0 - invested)),
+            "non_zero": int((w > 1e-9).sum()),
+            "turnover": float(0.5 * np.abs(w - previous).sum()) if previous is not None else float("nan"),
         }
+        if realized_turnover is not None and origin in realized_turnover.index:
+            record["realized_turnover"] = float(realized_turnover.loc[origin])
         if origin in expected.index:
             mu = expected.loc[origin].reindex(assets).to_numpy(dtype=float)
-            if mu.std(ddof=1) > 0 and share.std(ddof=1) > 0:
-                record["corr_weight_forecast"] = float(np.corrcoef(share, mu)[0, 1])
+            if mu.std(ddof=1) > 0 and w.std(ddof=1) > 0:
+                record["corr_weight_forecast"] = float(np.corrcoef(w, mu)[0, 1])
             else:
                 record["corr_weight_forecast"] = float("nan")
         rows.append(record)
-        previous = share
+        previous = w
     frame = pd.DataFrame(rows).set_index("origin")
     frame.index.name = DATE
     return frame

@@ -61,7 +61,7 @@ def sharpe_ratio(returns, risk_free=0.0, periods_per_year: int = PERIODS_PER_YEA
 
 def drawdown_series(returns) -> pd.Series:
     wealth = wealth_index(returns)
-    return wealth / wealth.cummax() - 1.0
+    return wealth / wealth.cummax().clip(lower=1.0) - 1.0
 
 
 def max_drawdown(returns) -> float:
@@ -80,20 +80,23 @@ def historical_expected_shortfall(returns, tail_probability: float = 0.05) -> fl
 
 
 def max_drawdown_details(returns) -> dict:
-    """Peak, trough and recovery dates of the worst drawdown."""
+    """Peak, trough and recovery dates. A None peak represents initial NAV."""
     series = _series(returns)
     wealth = wealth_index(series)
-    drawdown = wealth / wealth.cummax() - 1.0
+    drawdown = drawdown_series(series)
     trough = drawdown.idxmin()
-    peak = wealth.loc[:trough].idxmax()
+    history = wealth.loc[:trough]
+    peak = history.idxmax() if history.max() >= 1 else None
+    peak_value = wealth.loc[peak] if peak is not None else 1.0
+    peak_position = series.index.get_loc(peak) if peak is not None else -1
     after = wealth.loc[trough:]
-    recovered = after[after >= wealth.loc[peak]]
+    recovered = after[after >= peak_value]
     return {
         "max_drawdown": float(drawdown.min()),
         "peak": peak,
         "trough": trough,
         "recovery": recovered.index[0] if len(recovered) else None,
-        "length_months": int(series.index.get_loc(trough) - series.index.get_loc(peak)),
+        "length_months": int(series.index.get_loc(trough) - peak_position),
     }
 
 
