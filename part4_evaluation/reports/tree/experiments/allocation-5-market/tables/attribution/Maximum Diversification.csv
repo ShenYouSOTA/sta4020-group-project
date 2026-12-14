@@ -1,0 +1,2 @@
+Model,gap_annualized,signal_annualized,forecast_residual_annualized,signal_share,gap_hit_rate,mean_forecast_dispersion,mean_realised_dispersion,pre_trade_gap_annualized,post_trade_gap_annualized
+Maximum Diversification,-0.09590291449099,-0.05342853793202551,-0.042474376558964494,0.557110680270776,0.3620689655172414,0.010142328670225704,0.11886387119582663,-0.005102392496858514,-0.09080052199413147

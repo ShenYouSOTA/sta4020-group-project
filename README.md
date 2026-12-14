@@ -10,9 +10,11 @@ English | [简体中文](README.zh-CN.md)
 [![uv](https://img.shields.io/badge/env-uv-6e40c9)](https://docs.astral.sh/uv/)
 [![Typst](https://img.shields.io/badge/docs-Typst-239dad)](docs/final_report.typ)
 [![OOS Window](https://img.shields.io/badge/OOS-116%20months%20%7C%2050%20stocks-2e7d32)](#key-results)
-[![Tests](https://img.shields.io/badge/tests-114%20passed-2e7d32)](tests/)
+[![Tests](https://img.shields.io/badge/tests-119%20passed-2e7d32)](tests/)
 
 [Deliverables & Previews](#deliverables--previews) · [Key Results](#key-results) · [Market Assumptions](#core-financial-market-assumptions) · [Architecture](#architecture) · [Quick Start](#quick-start) · [Reproduce Final](#reproduce-final-experiment) · [TODO](#todo--known-issues)
+
+<strong>Regression Tree experiment</strong> · [Code](src/sta4020_project/pipeline/tree.py) · [Inputs, results and replay instructions](docs/TREE_EXPERIMENT.md) · [Part 3 weights](artifacts/part3/tree/Portfolio_Weights.csv) · [Part 4 performance](part4_evaluation/reports/tree/tables/performance_summary.csv)
 
 </div>
 
@@ -139,7 +141,7 @@ flowchart TD
 | `part1_return_model/` | FM & tree notebooks; see [Part 1 guide](part1_return_model/README.md) | Part 1 |
 | `part2_risk_model/` | Vendored Barra-style risk package (`risk_model`); see [PROVENANCE.md](part2_risk_model/PROVENANCE.md) | Part 2 |
 | `part3_portfolio/` | Standalone & in-process portfolio CLI (`Part3.py`); see [Part 3 guide](part3_portfolio/README.md) | Part 3 |
-| `part4_evaluation/` | Tagged evaluation outputs (`tables/`, `figures/`, `REPORT.md`, untracked) | Part 4 |
+| `part4_evaluation/` | Tagged evaluation outputs (`tables/`, `figures/`, `REPORT.md`, only the tree snapshot is tracked) | Part 4 |
 | `src/sta4020_project/` | Layered package: `shared/`, `part1/`, `part2/`, `part4/`, `pipeline/` | Shared |
 | `artifacts/` | Cross-part CSV contracts (`part1/`, `part2/`, `part3/`, `sample/`) | Shared |
 | `data/` | Raw course data (~530 MB + 609 MB descriptors, untracked); see [data/README.md](data/README.md) | Shared |

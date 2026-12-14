@@ -10,9 +10,11 @@
 [![uv](https://img.shields.io/badge/env-uv-6e40c9)](https://docs.astral.sh/uv/)
 [![Typst](https://img.shields.io/badge/docs-Typst-239dad)](docs/final_report.typ)
 [![OOS Window](https://img.shields.io/badge/OOS-116%20个月%20%7C%2050%20只股票-2e7d32)](#核心结果)
-[![Tests](https://img.shields.io/badge/tests-114%20passed-2e7d32)](tests/)
+[![Tests](https://img.shields.io/badge/tests-119%20passed-2e7d32)](tests/)
 
 [报告与 PPT 预览](#报告与-ppt-预览) · [核心结果](#核心结果) · [金融市场假设](#核心金融市场假设) · [项目架构](#项目架构) · [快速开始](#快速开始) · [复现期末实验](#复现期末实验) · [待办清单](#待办与已知问题todo)
+
+<strong>回归树实验</strong> · [运行代码](src/sta4020_project/pipeline/tree.py) · [数据与复现步骤](docs/TREE_EXPERIMENT.md) · [Part 3 权重](artifacts/part3/tree/Portfolio_Weights.csv) · [Part 4 绩效](part4_evaluation/reports/tree/tables/performance_summary.csv)
 
 </div>
 
@@ -139,7 +141,7 @@ flowchart TD
 | `part1_return_model/` | FM 与树模型 notebook；见 [Part 1 指南](part1_return_model/README.md) | Part 1 |
 | `part2_risk_model/` | 随仓库附带的 Barra 风格风险包（`risk_model`）；见 [PROVENANCE.md](part2_risk_model/PROVENANCE.md) | Part 2 |
 | `part3_portfolio/` | 组合构建 CLI（`Part3.py`），支持独立运行与进程内调用；见 [Part 3 指南](part3_portfolio/README.zh-CN.md) | Part 3 |
-| `part4_evaluation/` | 按标签存放的评估报告（`tables/`、`figures/`、`REPORT.md`，不提交） | Part 4 |
+| `part4_evaluation/` | 按标签存放的评估报告（`tables/`、`figures/`、`REPORT.md`，仅提交 tree 快照） | Part 4 |
 | `src/sta4020_project/` | 分层包：`shared/`、`part1/`、`part2/`、`part4/`、`pipeline/` | 共享 |
 | `artifacts/` | 跨部分 CSV 产物（`part1/`、`part2/`、`part3/`、`sample/`） | 共享 |
 | `data/` | 原始课程数据（约 530 MB + 609 MB 描述变量，不提交）；见[数据说明](data/README.zh-CN.md) | 共享 |

@@ -1,0 +1,2 @@
+Model,gap_annualized,signal_annualized,forecast_residual_annualized,signal_share,gap_hit_rate,mean_forecast_dispersion,mean_realised_dispersion,pre_trade_gap_annualized,post_trade_gap_annualized
+Black-Litterman,-0.03252120372247297,-0.013512459268145231,-0.019008744454327743,0.4154968980686216,0.46551724137931033,0.010142328670225704,0.11886387119582663,-0.002805053255016627,-0.029716150467456386

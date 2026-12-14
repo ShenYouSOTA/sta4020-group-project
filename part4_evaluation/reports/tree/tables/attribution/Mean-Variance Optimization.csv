@@ -1,0 +1,2 @@
+Model,gap_annualized,signal_annualized,forecast_residual_annualized,signal_share,gap_hit_rate,mean_forecast_dispersion,mean_realised_dispersion,pre_trade_gap_annualized,post_trade_gap_annualized
+Mean-Variance Optimization,0.09430277169511184,0.08244404667442873,0.011858725020683119,0.8742483936842992,0.5775862068965517,0.010142328670225704,0.11886387119582663,0.0020251069867423628,0.09227766470836951

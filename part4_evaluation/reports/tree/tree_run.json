@@ -1,0 +1,102 @@
+{
+  "forecast": "Regression Tree",
+  "fixed_pool": "Regression Tree",
+  "config": {
+    "part1": {
+      "train_months": 72,
+      "risk_months": 36,
+      "min_factor_pairs": 100,
+      "min_ic_months": 48,
+      "ridge_penalty": 0.1,
+      "fdr_q": 0.1,
+      "block_months": 6,
+      "bootstraps": 1999,
+      "seed": 4020
+    },
+    "part2": {
+      "history_start": "2013-01",
+      "broad_start": "2005-01",
+      "broad_max_names": 800,
+      "methods": [
+        "broad-factor",
+        "factor",
+        "sample",
+        "ledoit-wolf"
+      ]
+    },
+    "part3": {
+      "risk_aversion": 5.0,
+      "max_weight": 0.1,
+      "sensitivity_aversions": [
+        2,
+        5,
+        10
+      ],
+      "sensitivity_priors": [
+        "Uniform",
+        "Market cap"
+      ]
+    },
+    "part4": {
+      "cost_bps": 10.0,
+      "cost_sweep": [
+        0.0,
+        10.0,
+        30.0,
+        50.0
+      ]
+    }
+  },
+  "dates": [
+    "2015-01-31 00:00:00",
+    "2024-08-31 00:00:00"
+  ],
+  "exit_proxy": "Last observed trading month for each terminal quote series. Inactive at that month-end. Frozen specific risk, cash proxy at last mark. See terminal_quote_proxy.csv.",
+  "turnover": {
+    "penalty": 0.001,
+    "baseline": 0,
+    "folder": "experiments/mvo-turnover"
+  },
+  "inputs": {
+    "artifacts/part1/tree/P1_Expected_Returns.csv": {
+      "bytes": 123210,
+      "sha256": "ab621a89769811bb6ea6d0cabe3dfb3b60ed969b0f575c9bfac39543302fa60c"
+    },
+    "artifacts/part1/tree/Actual_Returns.csv": {
+      "bytes": 115764,
+      "sha256": "bb242d17677c58c1b46edc7d95740621428d31e1640c787a24871b6a2c151261"
+    },
+    "artifacts/part1/tree/P1_Candidate_Universe.csv": {
+      "bytes": 3996,
+      "sha256": "c87bfd865cf7cdca737f4ef3c996da257bea0c15021a1c4e3e80c15c50640374"
+    },
+    "data/addition/descriptors.zip": {
+      "bytes": 637823531,
+      "sha256": "309b9db7ff9aec04aeace748260b5527a18df8f681b24ab7361b3ee08e654a28"
+    },
+    "data/price.h5": {
+      "bytes": 324838276,
+      "sha256": "456f9ee138d794f5eaa21444effba5a44b66a2e3f1d0c22b11fae91ab38bbd8a"
+    },
+    "data/monthly_returns.pkl": {
+      "bytes": 15341951,
+      "sha256": "dc2aa77438173c7648be39a5002ace18d848773d330416607ae388f652c2ab1d"
+    },
+    "data/risk_free.csv": {
+      "bytes": 157257,
+      "sha256": "a9d500833b419a7b37e8f9e77a236213f7ece7dcc0c3fd0044f29c79525b8d5c"
+    },
+    "data/BLACKLIST.pkl": {
+      "bytes": 8779858,
+      "sha256": "5ecb7faaba22c1e21cbd836a305aa405c9b2fdcae2b7e9cd372899fedfca2477"
+    },
+    "data/UNTRADABLE.pkl": {
+      "bytes": 2590987,
+      "sha256": "21209cfa4c50796f97cf97ab488c74a78034881ba84e0f7bf4534150f23ee95f"
+    },
+    "data/mcap.pkl": {
+      "bytes": 16116402,
+      "sha256": "cc74197c1741c26b9cb42267f289650086b2b4834b9ee69c7d431b0eeeeb1791"
+    }
+  }
+}
