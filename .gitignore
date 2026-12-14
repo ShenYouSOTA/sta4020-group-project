@@ -33,7 +33,3 @@ __pycache__/
 artifacts/part1/final*/
 artifacts/part2/final*/
 artifacts/part3/final*/
-
-# Keep only the published tree snapshot. Replay directories stay local.
-artifacts/part2/tree-*/
-artifacts/part3/tree-*/

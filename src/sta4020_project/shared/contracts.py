@@ -269,7 +269,7 @@ def audit(expected: pd.DataFrame, actual: pd.DataFrame, *,
         report.issues.append(str(error))
 
     if mapping is not None:
-        covered = set(pd.DatetimeIndex(mapping))
+        covered = set(mapping.values)
         unused = set(pd.DatetimeIndex(actual.index)) - covered
         if unused:
             report.issues.append(f"{len(unused)} realised months never used, e.g. {sorted(unused)[:3]}")

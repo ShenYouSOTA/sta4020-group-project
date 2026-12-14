@@ -10,11 +10,9 @@
 [![uv](https://img.shields.io/badge/env-uv-6e40c9)](https://docs.astral.sh/uv/)
 [![Typst](https://img.shields.io/badge/docs-Typst-239dad)](docs/final_report.typ)
 [![OOS Window](https://img.shields.io/badge/OOS-116%20个月%20%7C%2050%20只股票-2e7d32)](#核心结果)
-[![Tests](https://img.shields.io/badge/tests-119%20passed-2e7d32)](tests/)
+[![Tests](https://img.shields.io/badge/tests-114%20passed-2e7d32)](tests/)
 
 [报告与 PPT 预览](#报告与-ppt-预览) · [核心结果](#核心结果) · [金融市场假设](#核心金融市场假设) · [项目架构](#项目架构) · [快速开始](#快速开始) · [复现期末实验](#复现期末实验) · [待办清单](#待办与已知问题todo)
-
-<strong>回归树实验</strong> · [运行代码](src/sta4020_project/pipeline/tree.py) · [数据与复现步骤](docs/TREE_EXPERIMENT.md) · [Part 3 权重](artifacts/part3/tree/Portfolio_Weights.csv) · [Part 4 绩效](part4_evaluation/reports/tree/tables/performance_summary.csv)
 
 </div>
 
@@ -29,7 +27,7 @@
 | 交付物 | 在线预览 / 文档 | Typst 源码 | 说明 |
 | --- | --- | --- | --- |
 | **期末报告** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 完整 6 节（2,500–3,000 词），对齐[期末报告指南](docs/STA4020_Final_Report_Guideline_Fall2026.pdf)，绑定 `final-reviewed`（`manifest.json`） |
-| **汇报 PPT** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | [final_slides.typ](docs/final_slides.typ) | 10 页 10 分钟 16:9 演示文稿，对齐[期末汇报指南](docs/STA4020_Final_Presentation_Guideline_Fall2026.pdf) |
+| **汇报 PPT** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | 组内提供 | 第 4 组共用的 19 页 PDF。第 3、4 部分展示 [回归树分支](https://github.com/ShenYouSOTA/sta4020-group-project/tree/tree_analysis) 的结果。本分支下方的结果使用 Fama–MacBeth。 |
 | **金融市场假设** | [MARKET_ASSUMPTIONS.zh-CN.md](docs/MARKET_ASSUMPTIONS.zh-CN.md) | — | Part 1–4 核心金融市场假设、建模决策与实证边界（[English](docs/MARKET_ASSUMPTIONS.md)） |
 | **期末实验设计** | [FINAL_EXPERIMENT_DESIGN.md](docs/FINAL_EXPERIMENT_DESIGN.md) | — | 按时间切分的模型选择、风险校准与次期首日收盘成交规则 |
 | **工程计划** | [PLAN.zh-CN.md](docs/PLAN.zh-CN.md) | — | 截止时间、CSV 产物契约、任务拆解与风险清单 |
@@ -46,7 +44,7 @@
     </td>
     <td width="50%" align="center">
       <a href="docs/deliverables/Final_Slides.pdf">
-        <img src="docs/previews/slides_p6.png" alt="汇报 PPT 结果页预览" width="96%" />
+        <img src="docs/previews/slides_p15.png" alt="汇报 PPT 结果页预览" width="96%" />
       </a>
       <br />
       <strong><a href="docs/deliverables/Final_Slides.pdf">查看汇报 PPT（PDF）</a></strong>
@@ -55,30 +53,47 @@
 </table>
 
 <details>
-<summary><strong>点击展开：在线浏览全部 10 页 PPT 缩略图</strong></summary>
-
-<br />
+<summary><strong>展开全部 19 页演示文稿</strong></summary>
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p1.png" alt="第 1 页" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p2.png" alt="第 2 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=1"><img src="docs/previews/slides_p1.png" alt="第 1 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=2"><img src="docs/previews/slides_p2.png" alt="第 2 页" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p3.png" alt="第 3 页" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p4.png" alt="第 4 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=3"><img src="docs/previews/slides_p3.png" alt="第 3 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=4"><img src="docs/previews/slides_p4.png" alt="第 4 页" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p5.png" alt="第 5 页" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p6.png" alt="第 6 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=5"><img src="docs/previews/slides_p5.png" alt="第 5 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=6"><img src="docs/previews/slides_p6.png" alt="第 6 页" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p7.png" alt="第 7 页" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p8.png" alt="第 8 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=7"><img src="docs/previews/slides_p7.png" alt="第 7 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=8"><img src="docs/previews/slides_p8.png" alt="第 8 页" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p9.png" alt="第 9 页" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p10.png" alt="第 10 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=9"><img src="docs/previews/slides_p9.png" alt="第 9 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=10"><img src="docs/previews/slides_p10.png" alt="第 10 页" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=11"><img src="docs/previews/slides_p11.png" alt="第 11 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=12"><img src="docs/previews/slides_p12.png" alt="第 12 页" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=13"><img src="docs/previews/slides_p13.png" alt="第 13 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=14"><img src="docs/previews/slides_p14.png" alt="第 14 页" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=15"><img src="docs/previews/slides_p15.png" alt="第 15 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=16"><img src="docs/previews/slides_p16.png" alt="第 16 页" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=17"><img src="docs/previews/slides_p17.png" alt="第 17 页" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=18"><img src="docs/previews/slides_p18.png" alt="第 18 页" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=19"><img src="docs/previews/slides_p19.png" alt="第 19 页" /></a></td>
   </tr>
 </table>
 
@@ -141,7 +156,7 @@ flowchart TD
 | `part1_return_model/` | FM 与树模型 notebook；见 [Part 1 指南](part1_return_model/README.md) | Part 1 |
 | `part2_risk_model/` | 随仓库附带的 Barra 风格风险包（`risk_model`）；见 [PROVENANCE.md](part2_risk_model/PROVENANCE.md) | Part 2 |
 | `part3_portfolio/` | 组合构建 CLI（`Part3.py`），支持独立运行与进程内调用；见 [Part 3 指南](part3_portfolio/README.zh-CN.md) | Part 3 |
-| `part4_evaluation/` | 按标签存放的评估报告（`tables/`、`figures/`、`REPORT.md`，仅提交 tree 快照） | Part 4 |
+| `part4_evaluation/` | 按标签存放的评估报告（`tables/`、`figures/`、`REPORT.md`，不提交） | Part 4 |
 | `src/sta4020_project/` | 分层包：`shared/`、`part1/`、`part2/`、`part4/`、`pipeline/` | 共享 |
 | `artifacts/` | 跨部分 CSV 产物（`part1/`、`part2/`、`part3/`、`sample/`） | 共享 |
 | `data/` | 原始课程数据（约 530 MB + 609 MB 描述变量，不提交）；见[数据说明](data/README.zh-CN.md) | 共享 |
@@ -176,16 +191,14 @@ OPENBLAS_NUM_THREADS=1 uv run --locked --extra risk --extra final sta4020-run-fi
   --tag final-reviewed-replay --mvo-turnover-penalty 0.001
 ```
 
-[docs/final_tables.typ](docs/final_tables.typ) 默认绑定 `tag="final-reviewed"`。使用 [Typst](https://typst.app/) 重新编译 PDF 并刷新 README 预览图（切换到重放标签可追加 `--input tag=final-reviewed-replay`）：
+[docs/final_tables.typ](docs/final_tables.typ) 默认绑定 `tag="final-reviewed"`。使用 [Typst](https://typst.app/) 重新编译报告并刷新报告预览图（切换到重放标签可追加 `--input tag=final-reviewed-replay`）：
 
 ```bash
-# 编译报告与 PPT
+# 编译报告
 typst compile --root . docs/final_report.typ docs/deliverables/Final_Report.pdf
-typst compile --root . docs/final_slides.typ docs/deliverables/Final_Slides.pdf
 
 # 刷新 PNG 预览图
 typst compile --root . --format png --ppi 120 --pages 1 docs/final_report.typ docs/previews/report_p1.png
-typst compile --root . --format png --ppi 120 docs/final_slides.typ 'docs/previews/slides_p{p}.png'
 ```
 
 <details>

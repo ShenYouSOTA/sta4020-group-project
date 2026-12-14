@@ -10,11 +10,9 @@ English | [简体中文](README.zh-CN.md)
 [![uv](https://img.shields.io/badge/env-uv-6e40c9)](https://docs.astral.sh/uv/)
 [![Typst](https://img.shields.io/badge/docs-Typst-239dad)](docs/final_report.typ)
 [![OOS Window](https://img.shields.io/badge/OOS-116%20months%20%7C%2050%20stocks-2e7d32)](#key-results)
-[![Tests](https://img.shields.io/badge/tests-119%20passed-2e7d32)](tests/)
+[![Tests](https://img.shields.io/badge/tests-114%20passed-2e7d32)](tests/)
 
 [Deliverables & Previews](#deliverables--previews) · [Key Results](#key-results) · [Market Assumptions](#core-financial-market-assumptions) · [Architecture](#architecture) · [Quick Start](#quick-start) · [Reproduce Final](#reproduce-final-experiment) · [TODO](#todo--known-issues)
-
-<strong>Regression Tree experiment</strong> · [Code](src/sta4020_project/pipeline/tree.py) · [Inputs, results and replay instructions](docs/TREE_EXPERIMENT.md) · [Part 3 weights](artifacts/part3/tree/Portfolio_Weights.csv) · [Part 4 performance](part4_evaluation/reports/tree/tables/performance_summary.csv)
 
 </div>
 
@@ -29,7 +27,7 @@ Click any thumbnail or link below to view the compiled PDFs and specifications d
 | Deliverable | Direct Preview / Doc | Source (Typst) | Notes |
 | --- | --- | --- | --- |
 | **Final Report** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 6 sections (2,500–3,000 words) aligned with [Final Report Guideline](docs/STA4020_Final_Report_Guideline_Fall2026.pdf); bound to `final-reviewed` (`manifest.json`) |
-| **Presentation Slides** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | [final_slides.typ](docs/final_slides.typ) | 10-slide 10-minute 16:9 deck aligned with [Final Presentation Guideline](docs/STA4020_Final_Presentation_Guideline_Fall2026.pdf) |
+| **Presentation Slides** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | Group PDF | Shared 19-page Group 4 deck. Parts 3–4 show the [tree analysis](https://github.com/ShenYouSOTA/sta4020-group-project/tree/tree_analysis). The results below use Fama–MacBeth. |
 | **Market Assumptions** | [MARKET_ASSUMPTIONS.md](docs/MARKET_ASSUMPTIONS.md) | — | Core financial assumptions, modeling choices & empirical boundaries ([中文](docs/MARKET_ASSUMPTIONS.zh-CN.md)) |
 | **Experiment Design** | [FINAL_EXPERIMENT_DESIGN.md](docs/FINAL_EXPERIMENT_DESIGN.md) | — | Chronological model selection, risk calibration & next-session execution rules |
 | **Engineering Plan** | [PLAN.md](docs/PLAN.md) | — | Deadlines, CSV contracts, work breakdown & risks |
@@ -46,7 +44,7 @@ Click any thumbnail or link below to view the compiled PDFs and specifications d
     </td>
     <td width="50%" align="center">
       <a href="docs/deliverables/Final_Slides.pdf">
-        <img src="docs/previews/slides_p6.png" alt="Final Slides Results Preview" width="96%" />
+        <img src="docs/previews/slides_p15.png" alt="Final Slides Results Preview" width="96%" />
       </a>
       <br />
       <strong><a href="docs/deliverables/Final_Slides.pdf">Open Presentation Slides (PDF)</a></strong>
@@ -55,30 +53,47 @@ Click any thumbnail or link below to view the compiled PDFs and specifications d
 </table>
 
 <details>
-<summary><strong>Preview all 10 presentation slides inline</strong> (click to expand)</summary>
-
-<br />
+<summary><strong>Preview all 19 slides</strong></summary>
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p1.png" alt="Slide 1" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p2.png" alt="Slide 2" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=1"><img src="docs/previews/slides_p1.png" alt="Slide 1" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=2"><img src="docs/previews/slides_p2.png" alt="Slide 2" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p3.png" alt="Slide 3" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p4.png" alt="Slide 4" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=3"><img src="docs/previews/slides_p3.png" alt="Slide 3" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=4"><img src="docs/previews/slides_p4.png" alt="Slide 4" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p5.png" alt="Slide 5" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p6.png" alt="Slide 6" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=5"><img src="docs/previews/slides_p5.png" alt="Slide 5" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=6"><img src="docs/previews/slides_p6.png" alt="Slide 6" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p7.png" alt="Slide 7" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p8.png" alt="Slide 8" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=7"><img src="docs/previews/slides_p7.png" alt="Slide 7" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=8"><img src="docs/previews/slides_p8.png" alt="Slide 8" /></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p9.png" alt="Slide 9" /></a></td>
-    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf"><img src="docs/previews/slides_p10.png" alt="Slide 10" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=9"><img src="docs/previews/slides_p9.png" alt="Slide 9" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=10"><img src="docs/previews/slides_p10.png" alt="Slide 10" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=11"><img src="docs/previews/slides_p11.png" alt="Slide 11" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=12"><img src="docs/previews/slides_p12.png" alt="Slide 12" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=13"><img src="docs/previews/slides_p13.png" alt="Slide 13" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=14"><img src="docs/previews/slides_p14.png" alt="Slide 14" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=15"><img src="docs/previews/slides_p15.png" alt="Slide 15" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=16"><img src="docs/previews/slides_p16.png" alt="Slide 16" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=17"><img src="docs/previews/slides_p17.png" alt="Slide 17" /></a></td>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=18"><img src="docs/previews/slides_p18.png" alt="Slide 18" /></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/deliverables/Final_Slides.pdf#page=19"><img src="docs/previews/slides_p19.png" alt="Slide 19" /></a></td>
   </tr>
 </table>
 
@@ -141,7 +156,7 @@ flowchart TD
 | `part1_return_model/` | FM & tree notebooks; see [Part 1 guide](part1_return_model/README.md) | Part 1 |
 | `part2_risk_model/` | Vendored Barra-style risk package (`risk_model`); see [PROVENANCE.md](part2_risk_model/PROVENANCE.md) | Part 2 |
 | `part3_portfolio/` | Standalone & in-process portfolio CLI (`Part3.py`); see [Part 3 guide](part3_portfolio/README.md) | Part 3 |
-| `part4_evaluation/` | Tagged evaluation outputs (`tables/`, `figures/`, `REPORT.md`, only the tree snapshot is tracked) | Part 4 |
+| `part4_evaluation/` | Tagged evaluation outputs (`tables/`, `figures/`, `REPORT.md`, untracked) | Part 4 |
 | `src/sta4020_project/` | Layered package: `shared/`, `part1/`, `part2/`, `part4/`, `pipeline/` | Shared |
 | `artifacts/` | Cross-part CSV contracts (`part1/`, `part2/`, `part3/`, `sample/`) | Shared |
 | `data/` | Raw course data (~530 MB + 609 MB descriptors, untracked); see [data/README.md](data/README.md) | Shared |
@@ -176,16 +191,14 @@ OPENBLAS_NUM_THREADS=1 uv run --locked --extra risk --extra final sta4020-run-fi
   --tag final-reviewed-replay --mvo-turnover-penalty 0.001
 ```
 
-[docs/final_tables.typ](docs/final_tables.typ) defaults to `tag="final-reviewed"`. Compile PDFs and refresh README previews with [Typst](https://typst.app/) (pass `--input tag=final-reviewed-replay` to bind a custom replay tag):
+[docs/final_tables.typ](docs/final_tables.typ) defaults to `tag="final-reviewed"`. Compile the report and refresh its preview with [Typst](https://typst.app/) (pass `--input tag=final-reviewed-replay` to bind a custom replay tag):
 
 ```bash
-# Compile report and slides
+# Compile report
 typst compile --root . docs/final_report.typ docs/deliverables/Final_Report.pdf
-typst compile --root . docs/final_slides.typ docs/deliverables/Final_Slides.pdf
 
 # Refresh PNG previews
 typst compile --root . --format png --ppi 120 --pages 1 docs/final_report.typ docs/previews/report_p1.png
-typst compile --root . --format png --ppi 120 docs/final_slides.typ 'docs/previews/slides_p{p}.png'
 ```
 
 <details>
