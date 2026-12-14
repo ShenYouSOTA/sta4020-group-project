@@ -8,7 +8,16 @@ import pandas as pd
 
 DELISTED_ASSET = "300330.SZ"
 DELISTED_FROM = pd.Timestamp("2023-05-31")
-DEFAULT_DELISTINGS: dict[str, pd.Timestamp] = {DELISTED_ASSET: DELISTED_FROM}
+# Last-quote proxies for this fixed tree pool, recorded in terminal_quote_proxy.csv.
+# These are retrospective assumptions, not verified liquidation dates.
+TREE_EXITS = {
+    "000038.SZ": pd.Timestamp("2023-07-31"),
+    "000502.SZ": pd.Timestamp("2022-06-30"),
+    "002435.SZ": pd.Timestamp("2024-07-31"),
+    "002113.SZ": pd.Timestamp("2023-06-30"),
+    "300116.SZ": pd.Timestamp("2024-05-31"),
+}
+DEFAULT_DELISTINGS = {DELISTED_ASSET: DELISTED_FROM, **TREE_EXITS}
 
 
 def active_mask(

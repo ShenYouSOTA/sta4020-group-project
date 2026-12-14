@@ -1,6 +1,6 @@
 # Return Model 构建逻辑
 
-主模型基于**信号日已知信息**预测个股次月收益：在符合条件的沪深 A 股宽截面上筛选特征、训练模型，首次预测锁定 50 只股票后，每月在宽截面上滚动更新模型并输出固定池内预测。
+回归树模型基于**信号日已知信息**预测个股次月收益：在符合条件的沪深 A 股宽截面上筛选特征、训练模型，首次预测锁定 50 只股票后，每月在宽截面上滚动更新模型并输出固定池内预测。
 
 ```text
 原始行情与交易状态 → 每月构造特征 → 已实现收益滚动训练
@@ -52,13 +52,13 @@
 
 每个候选在同一 72 个月窗口内检验：每月至少 100 只有效配对、至少 48 个月有效 IC，经 6 个月块重采样与 BY 校正后保留 $q \le 0.10$ 的因子。2014-12-30 锁池时入选 6 项（上月末市值、近 21 日均成交额、8 周动量、当月截至信号日收益、5 日收益、PCA 残差波动；63 日波动与 12–1 月动量的 q 值为 0.1329 与 1.0000）。样本外期间每月入选 5–9 项（中位/众数为 6 项）。若全部候选落选，预测回退至历史共同均值。
 
-## 3. 主模型（IC + FM 岭回归）
+## 3. 对照模型（IC + FM 岭回归）
 
 1. **特征筛选：** 计算各特征与下月实际收益的 Spearman Rank IC，经 6 个月块重采样与 BY 校正保留 $q \le 0.10$ 的特征。
 2. **逐月截面回归：** 每训练月在合格股票上拟合「当月特征 → 次月收益」（标签按 1%/99% 分位缩尾，斜率岭惩罚 0.10）。
 3. **系数平均与预测：** 对过去 72 个月的截距和斜率取等权平均，乘以当期特征分数得到次月预期收益。
 
-主 notebook 同时对比个股历史均值、宽截面共同均值与 FF5 风险溢价模型（详见 [主 notebook 第 2–4 节](notebooks/Part1_Return_Model.ipynb)）。
+FM notebook 同时对比个股历史均值、宽截面共同均值与 FF5 风险溢价模型（详见 [FM notebook 第 2–4 节](notebooks/Part1_Return_Model.ipynb)）。
 
 ## 4. 样本外选股、配置与评价
 
@@ -79,18 +79,20 @@
 ### 4.3 评估指标与基准
 
 - **预测精度：** 在同月有效样本上计算月均 Rank IC 与 RMSE。
-- **组合绩效：** 计算 116 期复利净年化收益、年化波动与最大回撤，对比固定池等权基准（每只有效股票 $1/50 = 2\%$ 目标权重，同交易限制与成本）、中证 500 指数及 FF5 市场收益（见[主 notebook 第 6–7 节](notebooks/Part1_Return_Model.ipynb)与[树模型 notebook 第 5–6 节](notebooks/Part1_Return_Model_Tree.ipynb)）。
+- **组合绩效：** 计算 116 期复利净年化收益、年化波动与最大回撤，对比固定池等权基准（每只有效股票 $1/50 = 2\%$ 目标权重，同交易限制与成本）、中证 500 指数及 FF5 市场收益（见[FM notebook 第 6–7 节](notebooks/Part1_Return_Model.ipynb)与[树模型 notebook 第 5–6 节](notebooks/Part1_Return_Model_Tree.ipynb)）。
 
-## 5. 浅层提升树对照
+## 5. 主模型（浅层提升树）
 
-与主模型共用 11 个候选特征与 BY 筛选门槛（树深度 3，标签为去截面均值并缩尾的次月收益，预测时加回历史共同均值）。2014-12-30 独立锁定前 50 只股票，并在同池及交叉池上与 FM 基准对照 RMSE、Rank IC 与组合绩效（见[树模型 notebook](notebooks/Part1_Return_Model_Tree.ipynb)）。
+与 FM 共用 11 个候选特征与 BY 筛选门槛（树深度 3，标签为去截面均值并缩尾的次月收益，预测时加回历史共同均值）。2014-12-30 独立锁定前 50 只股票，并在同池及交叉池上与 FM 基准对照 RMSE、Rank IC 与组合绩效（见[树模型 notebook](notebooks/Part1_Return_Model_Tree.ipynb)）。
 
 ## 6. 输出文件对齐
+
+本分支的 Part 2–4 只读取下表后三项 `tree/` 文件。前三项仅用于 Part 1 的线性模型对照。
 
 | 文件 | 内容 |
 | --- | --- |
 | [P1_Candidate_Universe.csv](../artifacts/part1/P1_Candidate_Universe.csv) | 50 只固定股票、首次排名、信号日、训练截止日与初始预测。 |
-| [P1_Expected_Returns.csv](../artifacts/part1/P1_Expected_Returns.csv) | 主模型 50 只股票次月预期收益。 |
+| [P1_Expected_Returns.csv](../artifacts/part1/P1_Expected_Returns.csv) | FM 对照组 50 只股票次月预期收益。 |
 | [Actual_Returns.csv](../artifacts/part1/Actual_Returns.csv) | 对应 50 只股票实际月收益。 |
 | [tree/P1_Candidate_Universe.csv](../artifacts/part1/tree/P1_Candidate_Universe.csv) | 树模型独立锁定 50 只股票与首次排名。 |
 | [tree/P1_Expected_Returns.csv](../artifacts/part1/tree/P1_Expected_Returns.csv) | 树模型自身池次月预期收益。 |

@@ -7,24 +7,24 @@ change must be made here first and then announced to the group.
 
 Files
 -----
-artifacts/part1/P1_Expected_Returns.csv  (Part 1 -> Parts 3, 4)
+artifacts/part1/tree/P1_Expected_Returns.csv  (Part 1 -> Parts 3, 4)
     Wide. First column 'Date' = forecast origin (end of month t).
     One column per asset.  Value = expected SIMPLE return of month t+1.
 artifacts/part1/P1_Validated_Expected_Returns.csv
     Legacy forecast from the superseded comparison notebook. Use only with
     the historical realised returns and covariance for its own fixed universe.
-artifacts/part1/Actual_Returns.csv       (Part 1 -> Parts 3, 4)
+artifacts/part1/tree/Actual_Returns.csv       (Part 1 -> Parts 3, 4)
     Same layout.  'Date' = end of month t+1, value = realised simple return
     of that month.
-artifacts/part1/P1_Candidate_Universe.csv
+artifacts/part1/tree/P1_Candidate_Universe.csv
     Fixed universe selected at OOS start (50 stocks, 2014-12-31).
-artifacts/part2/P2_Covariance.csv        (Part 2 -> Parts 3, 4)
+artifacts/part2/tree/P2_Covariance.csv        (Part 2 -> Parts 3, 4)
     Long: Date, Asset_1, Asset_2, Covariance.  One complete N x N matrix per
     forecast origin, in monthly decimal-return units (do NOT annualise).
-artifacts/part3/Portfolio_Weights.csv    (Part 3 -> Part 4)
+artifacts/part3/tree/Portfolio_Weights.csv    (Part 3 -> Part 4)
     Long: Date, Model, Asset, Weight.  One row per (origin, model, asset);
     weights must be non-negative and sum to one.
-artifacts/part3/OOS_Portfolio_Returns.csv
+artifacts/part3/tree/OOS_Portfolio_Returns.csv
     Long: Date, Model, Portfolio_Return.  Part 3's own realised returns, used
     by Part 4 only as a cross-check, never as an input.
 """
@@ -63,7 +63,7 @@ def resolve_expected_returns(path: str | Path | None = None,
                              root: str | Path | None = None) -> Path:
     """The single place that decides which Part 1 forecast file is used.
 
-    The default ('raw') is the current FM forecast. 'validated' explicitly
+    The default ('raw') is the regression-tree forecast. 'validated' explicitly
     opts into the legacy panel if present. An explicit path always wins.
     """
     if path is not None:
@@ -86,7 +86,7 @@ class Paths:
     @property
     def expected_returns(self) -> Path:
         """Part 1's raw forecast file."""
-        return self.root / "artifacts" / "part1" / "P1_Expected_Returns.csv"
+        return self.root / "artifacts" / "part1" / "tree" / "P1_Expected_Returns.csv"
 
     @property
     def validated_expected_returns(self) -> Path:
@@ -95,23 +95,23 @@ class Paths:
 
     @property
     def actual_returns(self) -> Path:
-        return self.root / "artifacts" / "part1" / "Actual_Returns.csv"
+        return self.root / "artifacts" / "part1" / "tree" / "Actual_Returns.csv"
 
     @property
     def universe(self) -> Path:
-        return self.root / "artifacts" / "part1" / "P1_Candidate_Universe.csv"
+        return self.root / "artifacts" / "part1" / "tree" / "P1_Candidate_Universe.csv"
 
     @property
     def covariance(self) -> Path:
-        return self.root / "artifacts" / "part2" / "P2_Covariance.csv"
+        return self.root / "artifacts" / "part2" / "tree" / "P2_Covariance.csv"
 
     @property
     def weights(self) -> Path:
-        return self.root / "artifacts" / "part3" / "Portfolio_Weights.csv"
+        return self.root / "artifacts" / "part3" / "tree" / "Portfolio_Weights.csv"
 
     @property
     def part3_returns(self) -> Path:
-        return self.root / "artifacts" / "part3" / "OOS_Portfolio_Returns.csv"
+        return self.root / "artifacts" / "part3" / "tree" / "OOS_Portfolio_Returns.csv"
 
 
 def read_wide(path: str | Path, *, label: str = "frame") -> pd.DataFrame:

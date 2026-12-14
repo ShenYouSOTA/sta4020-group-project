@@ -12,7 +12,7 @@ from risk_model.stable_risk import estimate_factor_covariance
 
 from ..shared.descriptors import descriptor_fields
 from ..shared.market_data import monthly_panel, monthly_risk_free
-from ..shared.tradability import DELISTED_ASSET, DELISTED_FROM
+from ..shared.tradability import DELISTED_ASSET, DELISTED_FROM, TREE_EXITS
 from .risk import write_covariances
 from .styles import STYLE_FIELD_NAMES, build_styles
 
@@ -106,7 +106,13 @@ def load_history(data_dir, descriptors, origins, fixed_assets, specific_start, b
     risk_free = monthly_risk_free(data_dir / "risk_free.csv", dates)
     if not isinstance(risk_free, pd.Series):
         raise ValueError("valid daily risk-free data is required for the factor model")
-    return estimate_history(returns.sub(risk_free, axis=0), caps, styles, fixed_assets, specific_start)
+    history = estimate_history(returns.sub(risk_free, axis=0), caps, styles, fixed_assets, specific_start)
+    for asset, cutoff in TREE_EXITS.items():
+        if asset in fixed_assets:
+            history.residuals.loc[cutoff:, asset] = np.nan
+            inactive = history.coverage.Formation.ge(cutoff).to_numpy()
+            history.exposures[inactive, pd.Index(fixed_assets).get_loc(asset), :] = 0.0
+    return history
 
 
 def forecast_components(history: BroadHistory, origins):

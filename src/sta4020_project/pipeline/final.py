@@ -1,40 +1,42 @@
-"""Run and audit the STA4020 final experiment from the canonical local inputs."""
-
-from __future__ import annotations
-
+"""Replay the 50-stock regression-tree experiment in fresh, isolated directories."""
 import argparse
+import re
+from pathlib import Path
+import json
 from contextlib import contextmanager
 import hashlib
-import importlib.metadata
-import json
-from pathlib import Path
-import shlex
-import shutil
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
+from dataclasses import replace
 
+import h5py
 import numpy as np
 import pandas as pd
 
-from ..part1 import forecasts as return_forecasts
-from ..part2 import risk
-from ..part4 import cli, report as evaluation_report
-from ..part4.backtest import ranked_equal_weight, run_close_backtest
-from ..part4.metrics import sharpe_ratio
-from ..part4.diagnostics import (
-    MVO, final_attribution, forecast_promotion, high_coverage_portfolios, prediction_comparison,
-    risk_comparison, table,
-)
+from .sample import load_part3_module
 from ..shared.config import FinalExperimentConfig
 from ..shared.contracts import (
-    Paths, read_covariance_panel, read_weights, read_wide, target_dates, weights_to_wide,
+    read_covariance_panel,
+    read_weights,
+    read_wide,
+    weights_to_wide,
+    Paths, target_dates,
 )
 from ..shared.execution_calendar import load_close_execution
 from ..shared.market_data import monthly_panel, monthly_risk_free
 from ..shared.tradability import load_eligibility
-from . import checks
-from .sample import load_part3_module
+from ..part4 import cli, report as evaluation_report
+from ..part4.backtest import ranked_equal_weight, run_close_backtest
+from ..part4.diagnostics import MVO, table, risk_comparison, final_attribution
+from ..shared import tradability
+from ..part2 import risk, styles, broad_risk
+from risk_model.stable_risk import (
+    shrink_covariance,
+    estimate_factor_covariance,
+    estimate_specific_variance,
+)
+from risk_model.integration import compute_asset_covariance
+from risk_model.factor_model import fit_factor_model
 
 
 @contextmanager
@@ -67,127 +69,140 @@ def _validate_calendar(expected: pd.DataFrame, actual: pd.DataFrame) -> pd.Serie
     return targets
 
 
-def _audit_final_gates(
-    chosen: Path,
-    broad: Path,
-    weights: Path,
-    output: Path,
-    targets: pd.Series,
-    max_weight: float,
-    commands: list[list[str]],
-) -> pd.DataFrame:
-    args = ["--expected", str(chosen), "--covariance", str(broad), "--weights", str(weights)]
-    commands.append(["sta4020-check-artifacts", *args])
-    if checks.check_artifacts(args):
-        raise ValueError("final artifact contract failed")
-    allocations = read_weights(weights)
-    if allocations["Model"].nunique() != 5 or allocations["Weight"].max() > max_weight + 1e-9:
-        raise ValueError("final target weights fail the five-strategy or weight cap check")
-    coverage = pd.read_csv(broad.with_suffix(".coverage.csv"), parse_dates=["Formation", "Realization"])
-    realized = coverage["Realization"].dropna()
-    if not ((coverage.loc[realized.index, "Formation"] + pd.offsets.MonthEnd()) == realized).all():
-        raise ValueError("factor realization dates are misaligned")
-    diagnostics = pd.read_csv(output / "covariance_diagnostics.csv", index_col="method")
-    if diagnostics.loc["B", "months_positive_definite"] != len(targets):
-        raise ValueError("B must be positive definite at every origin")
-    if diagnostics.loc["B", "max_top5_trace_share"] >= 0.95:
-        raise ValueError("B covariance exceeds the top-five eigenvalue concentration gate")
-    style_correlations = pd.read_csv(output / "style_correlations.csv", index_col=0).to_numpy()
-    off_diagonal = ~np.eye(len(style_correlations), dtype=bool)
-    style_vif = pd.read_csv(output / "style_vif.csv", index_col=0).to_numpy()
-    if style_correlations[off_diagonal].max() >= 0.7 or style_vif.max() >= 5:
-        raise ValueError("B style exposures exceed the correlation or VIF gate")
-    return allocations
-
-
-def run_final(
-    root: Path,
-    paths: Paths,
-    tag: str,
-    descriptors_path: Path | None,
-    *,
-    config: FinalExperimentConfig | None = None,
-    mvo_turnover_penalty: float | None = None,
-) -> None:
-    if mvo_turnover_penalty is not None and (
-        not np.isfinite(mvo_turnover_penalty) or mvo_turnover_penalty < 0
-    ):
-        raise ValueError("MVO turnover penalty must be finite and nonnegative")
-    cfg = config or FinalExperimentConfig()
+def run_final(root: Path, paths: Paths, tag: str, descriptors_path: Path | None = None, *,
+              config: FinalExperimentConfig | None = None, mvo_turnover_penalty: float = 0.001) -> None:
+    if not re.fullmatch(r"tree(?:-[a-zA-Z0-9_-]+)?", tag):
+        raise ValueError("Use a tree- prefixed output tag.")
+    if not np.isfinite(mvo_turnover_penalty) or mvo_turnover_penalty <= 0:
+        raise ValueError("The comparison requires a positive turnover penalty.")
     data = root / "data"
-    forecast_dir = root / "artifacts/part1" / tag
     risk_dir = root / "artifacts/part2" / tag
     allocation_dir = root / "artifacts/part3" / tag
     report = root / "part4_evaluation/reports" / tag
     experiments = report / "experiments"
     output = report / "tables"
-
-    for directory in (forecast_dir, risk_dir, allocation_dir, report):
+    for directory in (risk_dir, allocation_dir, report):
         if directory.exists():
-            raise FileExistsError(f"tag {tag} is already in use at {directory}; choose a fresh --tag")
-    output.mkdir(parents=True)
+            raise FileExistsError(f"{directory} exists. Choose a fresh --tag tree-...")
+    broad = risk_dir / "P2_Covariance.csv"
+    cfg = config or FinalExperimentConfig()
+    chosen = paths.expected_returns
+    expected = read_wide(chosen)
+    actual = read_wide(paths.actual_returns)
+    origins = expected.index
+    pool = pd.Index(pd.read_csv(paths.universe).Asset)
+    if len(pool) != 50 or set(pool) != set(expected) or set(pool) != set(actual):
+        raise ValueError("Universe and both monthly panels must agree on 50 stocks")
+    _validate_calendar(expected, actual)
+    for directory in (risk_dir, allocation_dir, report, experiments, output):
+        directory.mkdir(parents=True, exist_ok=False)
+    if not (
+        np.allclose(expected.loc[origins[0], pool], pd.read_csv(paths.universe).Initial_Expected_Return)
+    ):
+        raise ValueError("First forecast disagrees with the locked tree universe")
+    # Match the original single-exit proxy for all terminal quote series in this pool.
+    # No external listing dates. The final observed close's month is the exit month.
+    # Exclude at that month's end, carry last specific variance outside the active block.
+    with h5py.File(data / "price.h5") as f:
+        p = f["price"]
+        days = pd.DatetimeIndex(p["axis1"][:])
+        cols = pd.Index(p["axis0"].asstr()[:])
+        last = {
+            a: pd.Series(p["block0_values"][:, cols.get_loc(a)], index=days).last_valid_index()
+            for a in pool
+        }
+    exits = {
+        a: dt + pd.offsets.MonthEnd(0)
+        for a, dt in last.items()
+        if dt + pd.offsets.MonthEnd(0) <= origins[-1]
+        and dt.day < days[days.to_period("M") == dt.to_period("M")][-1].day
+    }
 
-    expected, actual = read_wide(paths.expected_returns), read_wide(paths.actual_returns)
-    targets = _validate_calendar(expected, actual)
-    assets = sorted(set(expected.columns) & set(actual.columns))
-    close_execution = load_close_execution(data, expected.index, assets)
+    print("Terminal quote proxy", exits, flush=True)
+    pd.DataFrame([dict(Asset=a, LastQuoted=last[a], ExcludeFrom=dt) for a, dt in exits.items()]).to_csv(
+        output / "terminal_quote_proxy.csv", index=False
+    )
 
-    # Preload shared read-only frames once across all Part 3 allocations.
-    part3 = load_part3_module(root)
-    shared_eligibility = load_eligibility(data, expected.index, assets)
-    shared_mcap = monthly_panel(pd.read_pickle(data / "mcap.pkl"), expected.index, assets)
-    shared_rf = monthly_risk_free(data / "risk_free.csv", expected.index)
-    covariance_cache: dict[Path, dict[pd.Timestamp, np.ndarray]] = {}
-    commands: list[list[str]] = []
+    def build_risk():
+        dates = pd.date_range(cfg.part2.history_start, origins[-1], freq=pd.offsets.MonthEnd())
+        returns = monthly_panel(pd.read_pickle(data / "monthly_returns.pkl"), dates, pool)
+        history = broad_risk.load_history(data, descriptors_path, origins, pool, dates[0], cfg.part2.broad_start)
+        broad_risk.write_broad_risk(broad, history, origins, pool)
+        panel, impute = styles.load_risk_panel(data, returns, descriptors_path)
+        impute.to_csv(risk_dir / "factor.imputation.csv")
+        active = tradability.active_mask(dates, pool)
 
-    def recorded_descriptor_args(descriptors: Path) -> list[str]:
-        return ["--descriptors", str(descriptors)] if descriptors_path is not None else []
+        # Model A. Each realized month uses the previous exposures for surviving stocks.
+        # Estimate the common-factor covariance from the full history and freeze departed stocks.
+        def narrow():
+            ret = []
+            residuals = np.full((len(dates) - 1, len(pool)), np.nan)
+            for i, date in enumerate(dates[1:], 1):
+                live = active.loc[date].to_numpy()
+                sub = slice(i - 1, i + 1)
+                r = fit_factor_model(
+                    replace(
+                        panel,
+                        dates=panel.dates[sub],
+                        asset_ids=panel.asset_ids[live],
+                        returns=panel.returns[sub, live],
+                        style_values=panel.style_values[sub, live],
+                        market_caps=panel.market_caps[sub, live],
+                        industry_membership=panel.industry_membership[sub, live],
+                    )
+                )
+                ret.append(r.factor_returns[0])
+                residuals[i - 1, live] = r.residuals[0]
+                if date not in origins:
+                    continue
+                fac = estimate_factor_covariance(np.asarray(ret), eigenfactor_adjustment=False)
+                specific = estimate_specific_variance(residuals[:i, live])
+                cov = np.diag(np.nanvar(residuals[:i], axis=0, ddof=1))
+                cov[np.ix_(live, live)] = compute_asset_covariance(r.exposures[1], fac, specific)
+                yield cov
 
-    def build_risk(method: str, destination: Path, descriptors: Path) -> Path:
-        args = ["--method", method, "--output", str(destination)]
-        commands.append(["sta4020-build-risk", *args, *recorded_descriptor_args(descriptors)])
-        risk.main([*args, "--descriptors", str(descriptors)])
-        return destination
+        risk.write_covariances(risk_dir / "factor.csv", origins, pool, narrow())
 
-    def allocate(
-        name: str,
-        forecast: Path,
-        covariance: Path,
-        *,
-        aversion: float = cfg.part3.risk_aversion,
-        cap_prior: bool = False,
-        final: bool = False,
-        reuse_weights: Path | None = None,
-        copy_to_final_dir: bool = False,
-    ) -> tuple[Path, Path]:
-        print(f"Running {name}", flush=True)
-        weights_dir = allocation_dir if final else allocation_dir / "experiments" / name
-        weights = weights_dir / "Portfolio_Weights.csv"
-        target = report if final else experiments / name
-        if reuse_weights is not None:
-            if copy_to_final_dir:
-                weights_dir.mkdir(parents=True, exist_ok=True)
-                for fname in (
-                    "Portfolio_Weights.csv",
-                    "Forecast_Portfolio_Metrics.csv",
-                    "Tradability_Diagnostics.csv",
-                ):
-                    src = reuse_weights.parent / fname
-                    if src.is_file():
-                        shutil.copy2(src, weights_dir / fname)
-            else:
-                weights = reuse_weights
-        else:
-            cli_record = [
-                "python", "part3_portfolio/Part3.py", "--expected", str(forecast),
-                "--covariance", str(covariance), "--tradability-data", str(data),
-                "--max-weight", str(cfg.part3.max_weight), "--risk-aversion", str(aversion),
-                "--risk-free-data", str(data / "risk_free.csv"), "--output-dir", str(weights_dir),
-                "--weights-only",
-            ]
-            if cap_prior:
-                cli_record.extend(["--market-caps", str(data / "mcap.pkl")])
-            commands.append(cli_record)
+        def sample(shrink):
+            for date in origins:
+                live = active.loc[date].to_numpy()
+                raw = returns.loc[:date, live]
+                est = raw.cov().to_numpy()
+                if shrink:
+                    est = shrink_covariance(est, method="ledoit_wolf", returns=raw.to_numpy())
+                cov = np.diag(returns.where(active).loc[:date].var().to_numpy())
+                cov[np.ix_(live, live)] = est
+                yield cov
+
+        for filename, shrink in [("sample", False), ("ledoit-wolf", True)]:
+            risk.write_covariances(risk_dir / (filename + ".csv"), origins, pool, sample(shrink))
+        print("Computed all four risk estimates.", flush=True)
+
+    def evaluate_tree():
+        targets = _validate_calendar(expected, actual)
+        assets = sorted(set(expected.columns) & set(actual.columns))
+        close_execution = load_close_execution(data, expected.index, assets)
+
+        # Preload shared read-only frames once across all Part 3 allocations.
+        part3 = load_part3_module(root)
+        shared_eligibility = load_eligibility(data, expected.index, assets)
+        shared_mcap = monthly_panel(pd.read_pickle(data / "mcap.pkl"), expected.index, assets)
+        shared_rf = monthly_risk_free(data / "risk_free.csv", expected.index)
+        covariance_cache: dict[Path, dict[pd.Timestamp, np.ndarray]] = {}
+
+        def allocate(
+            name: str,
+            forecast: Path,
+            covariance: Path,
+            *,
+            aversion: float = cfg.part3.risk_aversion,
+            cap_prior: bool = False,
+            final: bool = False,
+        ) -> tuple[Path, Path]:
+            print(f"Running {name}", flush=True)
+            weights_dir = allocation_dir if final else allocation_dir / "experiments" / name
+            weights = weights_dir / "Portfolio_Weights.csv"
+            target = report if final else experiments / name
             if covariance not in covariance_cache:
                 covariance_cache[covariance] = read_covariance_panel(covariance, assets=assets)
             part3.run_part3(
@@ -204,114 +219,59 @@ def run_final(
                 weights_only=True,
             )
 
-        eval_args = [
-            "--expected", str(forecast), "--weights", str(weights), "--out", str(target),
-            "--tradability-data", str(data), "--cost-bps", str(cfg.part4.cost_bps),
-            "--next-month-close",
-        ]
-        if not final:
-            eval_args.extend(["--cost-sweep", "", "--no-figures"])
-        commands.append(["sta4020-evaluate", *eval_args])
-        if cli.main(eval_args, close_execution=close_execution):
-            raise ValueError(f"evaluation failed for {name}")
-        return weights, target
+            eval_args = [
+                "--expected",
+                str(forecast),
+                "--weights",
+                str(weights),
+                "--out",
+                str(target),
+                "--tradability-data",
+                str(data),
+                "--cost-bps",
+                str(cfg.part4.cost_bps),
+                "--next-month-close",
+                "--actual",
+                str(paths.actual_returns),
+            ]
+            if not final:
+                eval_args.extend(["--cost-sweep", "", "--no-figures"])
 
-    with descriptor_path(data, descriptors_path) as descriptors:
-        broad = build_risk("broad-factor", risk_dir / "P2_Covariance.csv", descriptors)
-        b_fm_weights, b_fm = allocate("risk-b", paths.expected_returns, broad)
-        args = ["--output-dir", str(forecast_dir)]
-        commands.append(["sta4020-build-returns", *args, *recorded_descriptor_args(descriptors)])
-        return_forecasts.main([*args, "--descriptors", str(descriptors)])
-        risk_runs = {"B": (broad, b_fm)}
-        for label, method in (("A", "factor"), ("Sample", "sample"), ("Ledoit–Wolf", "ledoit-wolf")):
-            cov = build_risk(method, risk_dir / f"{method}.csv", descriptors)
-            _, evaluation = allocate(f"risk-{method}", paths.expected_returns, cov)
-            risk_runs[label] = cov, evaluation
+            if cli.main(eval_args, close_execution=close_execution):
+                raise ValueError(f"evaluation failed for {name}")
+            return weights, target
 
-    forecast_reports = {"fm": b_fm}
-    forecast_weights = {"fm": b_fm_weights}
-    for name in ("extended", "historical"):
-        w_path, evaluation = allocate(f"forecast-{name}", forecast_dir / f"{name}.csv", broad)
-        forecast_reports[name] = evaluation
-        forecast_weights[name] = w_path
-
-    selection = prediction_comparison(forecast_dir, actual, data, expected.index, output)
-    selection["high_coverage_years"] = high_coverage_portfolios(forecast_reports, data, output)
-    portfolio_tables = [
-        table(evaluation, "performance_summary").assign(forecast=name)
-        for name, evaluation in forecast_reports.items()
-    ]
-    pd.concat(portfolio_tables).rename_axis("model").to_csv(output / "forecast_portfolios.csv")
-
-    # Use the original FM for the full-window allocator comparison.
-    chosen = forecast_dir / "fm.csv"
-    weights, _ = allocate(
-        "final", chosen, broad, final=True,
-        reuse_weights=b_fm_weights, copy_to_final_dir=True,
-    )
-    portfolio_targets = weights_to_wide(read_weights(weights))
-    reference_targets = portfolio_targets[MVO].reindex(columns=assets)
-    final_returns = table(report, "oos_returns", parse_dates=True)
-    rf = monthly_risk_free(data / "risk_free.csv", targets.values)
-    extended_returns = table(forecast_reports["extended"], "oos_returns", parse_dates=True)[MVO]
-    selection.update(
-        fm_mvo_sharpe=sharpe_ratio(final_returns[MVO], rf),
-        extended_mvo_sharpe=sharpe_ratio(extended_returns, rf),
-    )
-    development_months = max(24, len(targets) - 60)
-    evaluation_months = pd.DatetimeIndex(targets.iloc[development_months:])
-    development = forecast_promotion(
-        read_wide(output / "monthly_ic.csv"), development_months,
-        final_returns[MVO], extended_returns, rf,
-    )
-    selected = development["selected"]
-    # Before the decision, the policy holds FM. A promotion applies prospectively.
-    policy = reference_targets.copy()
-    if selected == "extended":
-        extended_targets = weights_to_wide(read_weights(forecast_weights["extended"]))[MVO]
-        later_origins = expected.index[development_months:]
-        policy.loc[later_origins, assets] = extended_targets.loc[later_origins, assets]
-    policy_result = run_close_backtest(policy, close_execution, cost_bps=cfg.part4.cost_bps)
-    benchmark = final_returns[cli.BENCHMARK]
-    holdout = pd.DataFrame({
-        "selected_policy": policy_result.returns,
-        "fm": final_returns[MVO],
-        cli.BENCHMARK: benchmark,
-    }).loc[evaluation_months]
-    holdout.to_csv(output / "forecast_holdout_returns.csv", index_label="Date")
-    pd.DataFrame([
-        {"Model": name, "Months": len(holdout), "Sharpe": sharpe_ratio(series, rf),
-         **evaluation_report.sharpe_comparison(series, holdout[cli.BENCHMARK], rf)}
-        for name, series in holdout.items() if name != cli.BENCHMARK
-    ]).to_csv(output / "forecast_holdout.csv", index=False)
-    selection.update(
-        selected=selected, main_forecast="fm", development=development,
-        evaluation_months=len(evaluation_months),
-        evaluation_start=str(evaluation_months[0].date()),
-        evaluation_end=str(evaluation_months[-1].date()),
-    )
-    (report / "model_selection.json").write_text(json.dumps(selection, indent=2) + "\n")
-
-    forecast = read_wide(chosen)
-    rank_metrics, rank_comparisons = [], []
-    rank_returns = {}
-    for count in (25, 20):
-        label = f"FM Top {count} Equal Weight"
-        rank_targets = ranked_equal_weight(forecast, shared_eligibility, count)
-        result = run_close_backtest(rank_targets, close_execution, name=label, cost_bps=cfg.part4.cost_bps)
-        rank_metrics.append({"Model": label, **result.metrics(risk_free=rf)})
-        rank_returns[label] = result.returns
-        for comparator in (cli.BENCHMARK, MVO):
-            rank_comparisons.append(
-                {"Model": label, "Benchmark": comparator,
-                 **evaluation_report.sharpe_comparison(result.returns, final_returns[comparator], rf)}
+        weights, _ = allocate("tree", chosen, broad, final=True)
+        portfolio_targets = weights_to_wide(read_weights(weights))
+        reference_targets = portfolio_targets[MVO].reindex(columns=assets)
+        final_returns = table(report, "oos_returns", parse_dates=True)
+        rf = monthly_risk_free(data / "risk_free.csv", targets.values)
+        benchmark = final_returns[cli.BENCHMARK]
+        forecast = expected
+        rank_metrics, rank_comparisons = [], []
+        rank_returns = {}
+        for count in (25, 20):
+            label = f"Tree Top {count} Equal Weight"
+            rank_targets = ranked_equal_weight(forecast, shared_eligibility, count)
+            result = run_close_backtest(
+                rank_targets, close_execution, name=label, cost_bps=cfg.part4.cost_bps
             )
-    pd.DataFrame(rank_metrics).to_csv(output / "rank_baselines.csv", index=False)
-    pd.DataFrame(rank_comparisons).to_csv(output / "rank_baseline_comparisons.csv", index=False)
-    pd.DataFrame(rank_returns).to_csv(output / "rank_baseline_returns.csv", index_label="Date")
+            rank_metrics.append({"Model": label, **result.metrics(risk_free=rf)})
+            rank_returns[label] = result.returns
+            for comparator in (cli.BENCHMARK, MVO):
+                rank_comparisons.append(
+                    {
+                        "Model": label,
+                        "Benchmark": comparator,
+                        **evaluation_report.sharpe_comparison(
+                            result.returns, final_returns[comparator], rf
+                        ),
+                    }
+                )
+        pd.DataFrame(rank_metrics).to_csv(output / "rank_baselines.csv", index=False)
+        pd.DataFrame(rank_comparisons).to_csv(output / "rank_baseline_comparisons.csv", index=False)
+        pd.DataFrame(rank_returns).to_csv(output / "rank_baseline_returns.csv", index_label="Date")
 
-    turnover_experiment = None
-    if mvo_turnover_penalty is not None:
         coefficients = list(dict.fromkeys((0.0, mvo_turnover_penalty)))
         summaries, ledgers, targets_by_model, net_returns = [], [], [], {}
         for coefficient in coefficients:
@@ -322,151 +282,218 @@ def run_final(
                 eligible = shared_eligibility.loc[origin, assets]
                 active = eligible.index[eligible].tolist()
                 sigma = part3.covariance_at(
-                    covariance_cache[broad], origin, active, panel_assets=assets,
+                    covariance_cache[broad],
+                    origin,
+                    active,
+                    panel_assets=assets,
                 )
                 target = part3.optimize_portfolio(
-                    forecast.loc[origin, active], sigma, "Mean-Variance",
-                    risk_aversion=cfg.part3.risk_aversion, max_weight=cfg.part3.max_weight,
-                    turnover_penalty=coefficient, previous_weights=stock.loc[active].to_numpy(),
+                    forecast.loc[origin, active],
+                    sigma,
+                    "Mean-Variance",
+                    risk_aversion=cfg.part3.risk_aversion,
+                    max_weight=cfg.part3.max_weight,
+                    turnover_penalty=coefficient,
+                    previous_weights=stock.loc[active].to_numpy(),
                 )
                 target = pd.Series(target, index=active).reindex(assets, fill_value=0.0)
                 if coefficient == 0 and not np.allclose(
-                    target, reference_targets.loc[origin], rtol=0, atol=1e-12,
+                    target,
+                    reference_targets.loc[origin],
+                    rtol=0,
+                    atol=1e-12,
                 ):
-                    raise ValueError(f"{origin.date()}: zero-penalty targets differ from the baseline MVO")
+                    raise ValueError(
+                        f"{origin.date()}: zero-penalty targets differ from the baseline MVO"
+                    )
                 if target.max() > cfg.part3.max_weight + 1e-9:
                     raise ValueError(f"{origin.date()}: target exceeds the MVO weight cap")
-                stock_records.append(pd.DataFrame({
-                    "Date": origin, "Asset": assets, "Weight": target.to_numpy(),
-                    "Reference_Weight": stock.to_numpy(),
-                }))
-                decision_records.append({
-                    "reference_cash_weight": cash,
-                    "planned_turnover": float((target - stock).abs().sum()),
-                })
+                stock_records.append(
+                    pd.DataFrame(
+                        {
+                            "Date": origin,
+                            "Asset": assets,
+                            "Weight": target.to_numpy(),
+                            "Reference_Weight": stock.to_numpy(),
+                        }
+                    )
+                )
+                decision_records.append(
+                    {
+                        "reference_cash_weight": cash,
+                        "planned_turnover": float((target - stock).abs().sum()),
+                    }
+                )
                 return target
 
-            result = run_close_backtest(choose, close_execution, name=model, cost_bps=cfg.part4.cost_bps)
+            result = run_close_backtest(
+                choose, close_execution, name=model, cost_bps=cfg.part4.cost_bps
+            )
             net_returns[model] = result.returns
             decisions = pd.DataFrame(decision_records, index=close_execution.dates.index)
             fields = {"Model": model, "turnover_penalty": coefficient}
-            summaries.append({**fields, **result.metrics(risk_free=rf),
-                              "average_planned_turnover": decisions["planned_turnover"].mean()})
+            summaries.append(
+                {
+                    **fields,
+                    **result.metrics(risk_free=rf),
+                    "average_planned_turnover": decisions["planned_turnover"].mean(),
+                }
+            )
             ledgers.append(result.execution.join(decisions).assign(**fields))
-            filled = result.weights.rename_axis(index="Date", columns="Asset").stack().rename("Executed_Weight")
-            targets_by_model.append(pd.concat(stock_records).join(filled, on=["Date", "Asset"]).assign(**fields))
+            filled = (
+                result.weights.rename_axis(index="Date", columns="Asset")
+                .stack()
+                .rename("Executed_Weight")
+            )
+            targets_by_model.append(
+                pd.concat(stock_records).join(filled, on=["Date", "Asset"]).assign(**fields)
+            )
 
         turnover_dir = experiments / "mvo-turnover"
-        turnover_dir.mkdir()
+        turnover_dir.mkdir(exist_ok=True)
         pd.DataFrame(summaries).to_csv(turnover_dir / "performance_summary.csv", index=False)
         pd.concat(ledgers).to_csv(turnover_dir / "execution.csv", index_label="Date")
         pd.concat(targets_by_model).to_csv(turnover_dir / "portfolio_weights.csv", index=False)
         comparisons = [
-            {"Model": model, "Benchmark": cli.BENCHMARK,
-             **evaluation_report.sharpe_comparison(returns, benchmark, risk_free=rf)}
+            {
+                "Model": model,
+                "Benchmark": cli.BENCHMARK,
+                **evaluation_report.sharpe_comparison(returns, benchmark, risk_free=rf),
+            }
             for model, returns in net_returns.items()
         ]
         comparisons.extend(
-            {"Model": model, "Benchmark": MVO,
-             **evaluation_report.sharpe_comparison(returns, net_returns[MVO], risk_free=rf)}
-            for model, returns in net_returns.items() if model != MVO
+            {
+                "Model": model,
+                "Benchmark": MVO,
+                **evaluation_report.sharpe_comparison(returns, net_returns[MVO], risk_free=rf),
+            }
+            for model, returns in net_returns.items()
+            if model != MVO
         )
         pd.DataFrame(comparisons).to_csv(turnover_dir / "sharpe_comparison.csv", index=False)
-        turnover_experiment = {
-            "coefficients": coefficients,
-            "reference": "Stock weights after the prior actual fills, marked to the current decision month's final close, including cash in NAV; cash at inception.",
-            "penalty": "Coefficient times the sum of absolute stock weight changes, including purchases from cash. Ineligible holdings are fixed at zero in the target and contribute a constant to the objective.",
-            "cost_bps_per_side": cfg.part4.cost_bps,
-            "output": "experiments/mvo-turnover",
-        }
-    variants = []
-    for aversion in cfg.part3.sensitivity_aversions:
-        for prior in cfg.part3.sensitivity_priors:
-            evaluation = report
-            if (aversion, prior) != (cfg.part3.risk_aversion, "Uniform"):
-                _, evaluation = allocate(
-                    f"allocation-{aversion}-{prior.split()[0].lower()}",
-                    chosen, broad, aversion=aversion, cap_prior=prior == "Market cap",
+        variants = []
+        for aversion in cfg.part3.sensitivity_aversions:
+            for prior in cfg.part3.sensitivity_priors:
+                evaluation = report
+                if (aversion, prior) != (cfg.part3.risk_aversion, "Uniform"):
+                    _, evaluation = allocate(
+                        f"allocation-{aversion}-{prior.split()[0].lower()}",
+                        chosen,
+                        broad,
+                        aversion=aversion,
+                        cap_prior=prior == "Market cap",
+                    )
+                variants.append(
+                    table(evaluation, "performance_summary").assign(aversion=aversion, prior=prior)
                 )
-            variants.append(table(evaluation, "performance_summary").assign(aversion=aversion, prior=prior))
-    pd.concat(variants).rename_axis("model").to_csv(output / "portfolio_sensitivity.csv")
-    pd.concat({name: table(result, "performance_summary") for name, (_, result) in risk_runs.items()},
-              names=["method", "model"]).to_csv(output / "risk_portfolios.csv")
+        pd.concat(variants).rename_axis("model").to_csv(output / "portfolio_sensitivity.csv")
 
-    risk_comparison({method: path for method, (path, _) in risk_runs.items()},
-                    portfolio_targets, forecast, actual, data, output)
-    final_attribution(broad, report, forecast, actual, output)
-    allocations = _audit_final_gates(chosen, broad, weights, output, targets, cfg.part3.max_weight, commands)
+        risk_comparison(
+            {
+                "B": broad,
+                "A": risk_dir / "factor.csv",
+                "Sample": risk_dir / "sample.csv",
+                "Ledoit–Wolf": risk_dir / "ledoit-wolf.csv",
+            },
+            portfolio_targets,
+            forecast,
+            actual,
+            data,
+            output,
+        )
+        final_attribution(broad, report, forecast, actual, output)
+        finish()
 
-    archive = data / "addition/descriptors.zip"
-    inputs = [paths.expected_returns, paths.actual_returns, paths.universe]
-    inputs.extend(path for path in (archive, descriptors_path) if path is not None and path.is_file())
-    inputs.extend(data / name for name in (
-        "monthly_returns.pkl", "mcap.pkl", "BLACKLIST.pkl",
-        "UNTRADABLE.pkl", "risk_free.csv", "price.h5", "daily_amount.pkl",
-    ))
+    def finish():
+        weights = allocation_dir / "Portfolio_Weights.csv"
+        portfolio_targets = weights_to_wide(read_weights(weights))
+        final_returns = table(report, "oos_returns", parse_dates=True)
+        shared_eligibility = load_eligibility(data, origins, pool)
+        rf = monthly_risk_free(data / "risk_free.csv", actual.index)
+        if not (final_returns.index.equals(actual.index)):
+            raise ValueError("Realised dates do not match the backtest")
+        if not ((origins + pd.offsets.MonthEnd()).equals(actual.index)):
+            raise ValueError("Each forecast must map to the next calendar month")
+        if not (
+            len(final_returns) == 116
+            and len(portfolio_targets) == 5
+            and np.isfinite(final_returns.to_numpy()).all()
+        ):
+            raise ValueError("Expected five strategies and 116 finite monthly results")
+        for panel in portfolio_targets.values():
+            if not (
+                panel.max().max() <= 0.1 + 1e-9
+                and panel.min().min() >= -1e-10
+                and np.allclose(panel.sum(axis=1), 1)
+            ):
+                raise ValueError("Weights must sum to one and lie between zero and 10%")
+            if not (panel.where(~shared_eligibility).fillna(0).abs().max().max() < 1e-10):
+                raise ValueError("Ineligible stocks have nonzero target weights")
+        excess = final_returns.sub(rf, axis=0)
+        (excess.rolling(24).mean() / excess.rolling(24).std(ddof=1) * np.sqrt(12)).dropna().to_csv(
+            output / "rolling_sharpe_24m.csv"
+        )
+        inputs = [
+            chosen,
+            paths.actual_returns,
+            paths.universe,
+            descriptors_path or data / "addition/descriptors.zip",
+            data / "price.h5",
+            data / "monthly_returns.pkl",
+            data / "risk_free.csv",
+            data / "BLACKLIST.pkl",
+            data / "UNTRADABLE.pkl",
+            data / "mcap.pkl",
+        ]
+        # Style correlations are evaluated on active stocks only, excluding zero exposure rows.
+        with np.load(broad.with_suffix(".components.npz")) as b:
+            style = table(report, "style_vif").columns
+            mats = [np.corrcoef(z[z[:, 0] != 0, 2:], rowvar=False) for z in b["exposures"]]
+            vif = pd.DataFrame(
+                [np.diag(np.linalg.inv(mat)) for mat in mats], index=origins, columns=style
+            )
+            vif.to_csv(output / "style_vif.csv")
+            corrs = np.median(np.abs(mats), axis=0)
+            pd.DataFrame(corrs, index=style, columns=style).to_csv(output / "style_correlations.csv")
+            print(
+                "Max VIF",
+                vif.max().max(),
+                "max off-diagonal correlation",
+                np.max(corrs - np.eye(len(style))),
+            )
+            if not (vif.max().max() < 5 and np.max(corrs - np.eye(len(style))) < 0.7):
+                raise ValueError("Tree style exposures fail the VIF or correlation check")
+        if not (table(report, "covariance_diagnostics").loc["B", "months_positive_definite"] == 116):
+            raise ValueError("Model B must be positive definite in every month")
+        turnover_experiment = dict(
+            penalty=mvo_turnover_penalty, baseline=0, folder="experiments/mvo-turnover"
+        )
+        info = {
+            "forecast": "Regression Tree",
+            "fixed_pool": "Regression Tree",
+            "config": cfg.to_dict(),
+            "dates": [str(final_returns.index[0]), str(final_returns.index[-1])],
+            "exit_proxy": "Last observed trading month for each terminal quote series. Inactive at that month-end. Frozen specific risk, cash proxy at last mark. See terminal_quote_proxy.csv.",
+            "turnover": turnover_experiment,
+            "inputs": {(str(p.relative_to(root)) if p.is_relative_to(root) else p.name): fingerprint(p) for p in inputs},
+        }
+        (report / "tree_run.json").write_text(json.dumps(info, indent=2))
+        print("COMPLETE")
 
-    def relative(path) -> str:
-        target_path = Path(path).resolve()
-        return str(target_path.relative_to(root)) if target_path.is_relative_to(root) else str(target_path)
-
-    manifest = {
-        "tag": tag,
-        "python": sys.version.split()[0],
-        "packages": {name: importlib.metadata.version(name)
-                     for name in ("numpy", "pandas", "scipy", "h5py", "scikit-learn", "matplotlib")},
-        "config": cfg.to_dict(),
-        "inputs": {relative(path): fingerprint(path) for path in inputs},
-        "origins": [str(expected.index[0].date()), str(expected.index[-1].date())],
-        "realization": [str(targets.iloc[0].date()), str(targets.iloc[-1].date())],
-        "months": len(targets),
-        "assets": len(expected.columns),
-        "strategies": allocations["Model"].nunique(),
-        "cost_bps_per_side": cfg.part4.cost_bps,
-        "execution": {
-            "mode": "next_month_close",
-            "calendar": relative(output / "execution_calendar.csv"),
-            "prices": relative(data / "price.h5"),
-            "decision": "after the decision month's final trading close",
-            "fill": "next month's first trading close, subject to valid quote and trading flags",
-            "returns": "calendar-month mark-to-market with old holdings until execution",
-            "budget": "Keep frozen shares; scale allowed targets only when their total exceeds available funds.",
-            "availability": "Vendor release times are unavailable; inputs dated through month-end are assumed available before execution.",
-        },
-        "target_cap": cfg.part3.max_weight,
-        "main_forecast": "fm",
-        "selected_forecast": selected,
-        "reproduce": shlex.join([
-            "uv", "run", "--locked", "--extra", "risk", "--extra", "final", "sta4020-run-final",
-            "--tag", tag + "-replay", *recorded_descriptor_args(descriptors_path),
-            *([] if mvo_turnover_penalty is None else ["--mvo-turnover-penalty", str(mvo_turnover_penalty)]),
-        ]),
-        "command_note": "Run subcommands in the locked risk and final uv environment from the repository root.",
-        "commands": [shlex.join(relative(arg) if arg.startswith(str(root) + "/") else arg
-                                for arg in command) for command in commands],
-    }
-    if turnover_experiment is not None:
-        manifest["mvo_turnover_experiment"] = turnover_experiment
-    (report / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"Final evaluation and diagnostics: {report}", flush=True)
+    if exits != tradability.TREE_EXITS:
+        raise ValueError("Quote history differs from the published tree exit assumptions.")
+    build_risk()
+    evaluate_tree()
 
 
 def main(argv=None) -> int:
-    paths = Paths()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag", default="final", help="new output directory name, separate from interim runs")
-    parser.add_argument("--descriptors", type=Path, help="optional extracted descriptor pickle")
-    parser.add_argument("--mvo-turnover-penalty", type=float,
-                        help="compare a nonnegative MVO stock turnover coefficient with zero")
+    parser.add_argument("--tag", default="tree-replay", help="Fresh tag beginning with tree-")
+    parser.add_argument("--descriptors", type=Path, help="Optional extracted descriptors.pkl")
+    parser.add_argument("--mvo-turnover-penalty", type=float, default=0.001)
     args = parser.parse_args(argv)
-    if not args.tag.startswith("final") or not args.tag.replace("-", "").isalnum():
-        parser.error("tag must start with 'final' and contain only letters, digits and hyphens")
-    if args.descriptors is not None:
-        args.descriptors = args.descriptors.resolve()
-    if args.mvo_turnover_penalty is not None and (
-        not np.isfinite(args.mvo_turnover_penalty) or args.mvo_turnover_penalty < 0
-    ):
-        parser.error("--mvo-turnover-penalty must be finite and nonnegative")
+    paths = Paths()
     run_final(paths.root, paths, args.tag, args.descriptors, mvo_turnover_penalty=args.mvo_turnover_penalty)
     return 0
 

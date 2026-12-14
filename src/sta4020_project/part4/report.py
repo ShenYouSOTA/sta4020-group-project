@@ -197,7 +197,7 @@ def _markdown_table(frame: pd.DataFrame, float_format: str = "{:.4f}") -> str:
 
 def reject_finalized_report(out_dir: Path) -> None:
     """Reject writes to a report directory with a completed run manifest."""
-    if (out_dir / "manifest.json").is_file():
+    if any((out_dir / name).is_file() for name in ("manifest.json", "tree_run.json")):
         raise FileExistsError(f"{out_dir} contains a completed final run. Select a new output directory.")
 
 

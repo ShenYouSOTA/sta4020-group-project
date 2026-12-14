@@ -53,7 +53,7 @@ def default_actual_returns() -> Path:
 
 
 def default_output_dir() -> Path:
-    return PROJECT / "artifacts" / "part3"
+    return PROJECT / "artifacts" / "part3" / "tree-local"
 
 
 # =====================================
@@ -273,6 +273,8 @@ def build_portfolios(expected: pd.DataFrame, actual: pd.DataFrame,
                      market_caps: pd.DataFrame | None = None,
                      origin_risk_free: pd.Series | float = 0.0,
                      weights_only: bool = False):
+    if set(expected.columns) != set(actual.columns):
+        raise ValueError("Expected and realised panels must use the same stock pool")
     assets = sorted(set(expected.columns) & set(actual.columns))
     if len(assets) < 20:
         raise ValueError(f"at least 20 risky assets are required, got {len(assets)}")
@@ -459,7 +461,7 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--expected", type=Path, default=default_expected_returns(),
-                        help="expected returns panel; defaults to the current Part 1 main forecast")
+                        help="expected returns panel; defaults to the Part 1 regression-tree forecast")
     parser.add_argument("--covariance", type=Path, default=default_covariance(),
                         help="long format covariance panel")
     parser.add_argument("--actual", type=Path, default=default_actual_returns(),
@@ -488,6 +490,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     parser = build_parser()
     arguments = parser.parse_args(argv)
+    if arguments.expected.resolve() == default_expected_returns():
+        if arguments.max_weight is None:
+            arguments.max_weight = 0.10
+        if arguments.risk_free_data is None:
+            arguments.risk_free_data = PROJECT / "data" / "risk_free.csv"
+        arguments.weights_only = True
 
     try:
         expected = load_panel(arguments.expected, "expected returns")

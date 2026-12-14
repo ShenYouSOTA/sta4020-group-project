@@ -45,3 +45,30 @@ def test_tree_weights_and_realised_performance():
     assert np.isfinite(returns.to_numpy()).all()
     cagr = (1 + returns).prod() ** (12 / len(returns)) - 1
     np.testing.assert_allclose(cagr, summary.loc[cagr.index, "Annualized return"])
+
+
+def test_tree_branch_defaults_and_exit_dates():
+    from sta4020_project.pipeline.sample import load_part3_module
+    from sta4020_project.shared.contracts import Paths, resolve_expected_returns
+    from sta4020_project.shared.tradability import TREE_EXITS
+    from sta4020_project.part4.cli import build_parser
+
+    paths = Paths()
+    part3 = load_part3_module(ROOT).build_parser().parse_args([])
+    part4 = build_parser().parse_args([])
+    assert paths.universe == INPUTS / "P1_Candidate_Universe.csv"
+    assert resolve_expected_returns() == part3.expected == INPUTS / "P1_Expected_Returns.csv"
+    assert part3.actual == part4.actual == INPUTS / "Actual_Returns.csv"
+    assert part3.covariance == ROOT / "artifacts/part2/tree/P2_Covariance.csv"
+    assert part4.weights == ROOT / "artifacts/part3/tree/Portfolio_Weights.csv"
+    assert part3.output_dir != part4.weights.parent
+    exits = pd.read_csv(REPORT / "tables/terminal_quote_proxy.csv", parse_dates=["ExcludeFrom"])
+    assert exits.set_index("Asset").ExcludeFrom.to_dict() == TREE_EXITS
+
+
+def test_tree_report_is_protected():
+    import pytest
+    from sta4020_project.part4.report import reject_finalized_report
+
+    with pytest.raises(FileExistsError):
+        reject_finalized_report(REPORT)

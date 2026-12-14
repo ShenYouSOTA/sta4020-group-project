@@ -1,46 +1,14 @@
-# 第 3 部分：投资组合构建
+# Part 3 · 回归树股票池的组合配置
 
-[English](README.md) | 简体中文
+[English](README.md) · [已发布的目标权重](../artifacts/part3/tree/Portfolio_Weights.csv) · [Part 4 评测](../part4_evaluation/reports/tree/REPORT.md)
 
-`Part3.py` 基于第 1 部分预期收益与第 2 部分协方差，在每个调仓月构建五个纯多头组合，输出供第 4 部分评估的权重。
+均值方差优化使用[树模型预测](../artifacts/part1/tree/P1_Expected_Returns.csv)作为预期收益，Black–Litterman 用它构建收益观点。最小方差、最大分散化和风险平价仅使用同一股票池的 [Model B 协方差](../artifacts/part2/tree/P2_Covariance.csv)。五种方法均要求权重非负、合计为 1、单股目标权重不超过 10%。
 
-## 相对原交付版本的调整
+[完整实验](../docs/TREE_EXPERIMENT.md)会重算风险矩阵，检验风险厌恶系数、BL 先验和换手惩罚。若只需从已发布的协方差重跑基础策略，准备好[本地数据](../data/README.zh-CN.md)后在根目录执行以下命令。
 
-- 命令行参数默认相对于仓库根目录，取代工作目录文件名与模块全局变量。
-- 移除 `Performance_Summary.csv`；正式指标、交易成本与 1/N 基准统一由第 4 部分计算。
-- 校验缺失输入与不完整协方差块，并输出具体资产与日期诊断。
-- 五种组合优化目标保持不变。
+```sh
+uv run --locked python part3_portfolio/Part3.py
+uv run --locked --extra final sta4020-evaluate --weights artifacts/part3/tree-local/Portfolio_Weights.csv
+```
 
-## 用法
-
-~~~bash
-uv run python part3_portfolio/Part3.py               # 真实产物
-uv run python part3_portfolio/Part3.py \
-    --expected artifacts/sample/P1_Expected_Returns.csv \
-    --covariance artifacts/sample/P2_Covariance.csv \
-    --actual artifacts/sample/Actual_Returns.csv \
-    --output-dir /tmp/part3                          # 模拟产物
-~~~
-
-默认输入：`artifacts/part1/P1_Expected_Returns.csv`、`artifacts/part2/P2_Covariance.csv`、`artifacts/part1/Actual_Returns.csv`；输出至 `artifacts/part3/`。
-
-主预测默认按月末黑名单与不可交易标记筛选资产；自定义预测需在 Part 3 与 Part 4 同时传入 `--tradability-data`。使用 `--max-weight 0.10` 应用 10% 单股权重上限。
-
-使用延后成交时，传入 `--weights-only`，并用 Part 4 的 `--next-month-close` 评估目标权重。权重日期标记决策月，实际成交日期由 Part 4 记录。
-
-## MVO 换手惩罚实验
-
-最终流程还将 MVO 与 FM 排名前 25、前 20 的可交易股票等权组合比较。两条排序对照沿用同一成交日历、可交易掩码和费用，主基准仍为 1/N。BL 后验均值中共同尺度 $\tau$ 约去，观点误差的相对尺度为 $2\,\mathrm{diag}(\Sigma)$，配置使用原始协方差。[实验协议](../docs/FINAL_EXPERIMENT_DESIGN.md)
-
-在锁定的 risk 和 final 环境中运行 `sta4020-run-final --tag final-mvo-turnover --mvo-turnover-penalty 0.001`。流水线把 Part 4 上次模拟成交后留下的持仓与现金传入下一次 Part 3 决策。惩罚项为 `c × sum(abs(目标股票权重 - 参考股票权重))`。参考权重按决策月最后一个交易日收盘价估值，分母为含现金的组合净值。不可纳入目标的股票权重固定为零，已有仓位对应的惩罚是目标函数中的常数。目标权重之和为 1，交易资格和权重上限沿用基线设置。
-
-## 输出
-
-| 文件 | 列 | 用途 |
-| --- | --- | --- |
-| `Portfolio_Weights.csv` | Date, Model, Asset, Weight | 第 4 部分输入 |
-| `OOS_Portfolio_Returns.csv` | Date, Model, Portfolio_Return | 仅作核对 |
-| `Forecast_Portfolio_Metrics.csv` | Date, Model, Expected_Return, Expected_Volatility | 预测诊断 |
-| `Tradability_Diagnostics.csv` | Date, Excluded_Assets | 启用交易限制时生成 |
-
-权重纯多头且按 `(Date, Model)` 归一化为 1。交易成本、1/N 基准与统计检验由第 4 部分处理。
+第一步将月末目标权重写入 `artifacts/part3/tree-local/`。第二步按下一交易日收盘价模拟交易，单边成本 10 bp，写入 `part4_evaluation/reports/tree-local/`。省略权重参数时，评测命令读取已发布的树模型权重。

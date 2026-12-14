@@ -62,7 +62,9 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
     actual = contracts.read_wide(actual_path, label="Actual_Returns")
     weights = contracts.read_weights(weights_path)
 
-    assets = [column for column in expected.columns if column in actual.columns]
+    if set(expected.columns) != set(actual.columns) or set(weights["Asset"]) != set(expected.columns):
+        raise ValueError("Forecasts, realised returns and weights must use the same stock pool")
+    assets = list(expected.columns)
     if len(assets) < contracts.MIN_ASSETS:
         raise ValueError(f"only {len(assets)} common assets; the brief requires at least 20")
     expected = expected[assets]
@@ -86,7 +88,7 @@ def evaluate(weights_path: Path, expected_path: Path, actual_path: Path, out_dir
         if freeze_suspensions or per_side_cost:
             raise ValueError("select only one execution mode")
         execution_mode = ExecutionMode.NEXT_MONTH_CLOSE
-        close_execution = close_execution or load_close_execution(tradability_data, expected.index, assets)
+        close_execution = close_execution or load_close_execution(tradability_data, expected.index, sorted(assets))
         execution_mapping = close_execution.dates["RealisationMonth"]
         if not execution_mapping.index.equals(mapping.index) or not execution_mapping.equals(mapping):
             raise ValueError("monthly returns must cover each next calendar month")
@@ -225,14 +227,14 @@ def build_parser() -> argparse.ArgumentParser:
     root = Paths().root
     parser.add_argument("--weights", type=Path, default=Paths().weights)
     parser.add_argument("--expected", type=Path, default=None,
-                        help="Part 1 forecast file; defaults to the current main forecast")
+                        help="Part 1 forecast file; defaults to the regression-tree forecast")
     parser.add_argument("--actual", type=Path, default=Paths().actual_returns)
     parser.add_argument("--risk-free", type=Path, default=root / "data" / "risk_free.csv")
     parser.add_argument("--tradability-data", type=Path,
                         help="directory for vendor flags; defaults to data/ for the main forecast")
     parser.add_argument("--out", type=Path, default=None)
-    parser.add_argument("--tag", type=str, default="latest")
-    parser.add_argument("--cost-bps", type=float, default=0.0)
+    parser.add_argument("--tag", type=str, default="tree-local")
+    parser.add_argument("--cost-bps", type=float, default=None)
     parser.add_argument("--cost-sweep", type=str, default="0,10,30,50",
                         help="comma separated one-way cost levels in bp for the sensitivity table; empty disables it")
     execution = parser.add_mutually_exclusive_group()
@@ -251,8 +253,13 @@ def main(argv: list[str] | None = None, *, close_execution: CloseExecution | Non
     levels = [float(item) for item in arguments.cost_sweep.split(",") if item.strip()]
     expected_path = contracts.resolve_expected_returns(arguments.expected)
     tradability_data = arguments.tradability_data
-    if tradability_data is None and expected_path.resolve() == Paths().expected_returns:
-        tradability_data = Paths().root / "data"
+    tree_input = expected_path.resolve() == Paths().expected_returns
+    if tree_input:
+        tradability_data = tradability_data or Paths().root / "data"
+        if not (arguments.freeze_suspensions or arguments.per_side_cost):
+            arguments.next_month_close = True
+    if arguments.cost_bps is None:
+        arguments.cost_bps = 10.0 if tree_input else 0.0
     written = evaluate(arguments.weights, expected_path, arguments.actual, out_dir,
                        risk_free_path=arguments.risk_free, cost_bps=arguments.cost_bps,
                        make_figures=not arguments.no_figures, cost_levels=levels or None,

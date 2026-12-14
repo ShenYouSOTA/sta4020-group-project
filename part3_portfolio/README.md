@@ -1,53 +1,14 @@
-# Part 3 - Portfolio Construction
+# Part 3 · Portfolios for the regression-tree universe
 
-English | [简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Published targets](../artifacts/part3/tree/Portfolio_Weights.csv) · [Part 4 evaluation](../part4_evaluation/reports/tree/REPORT.md)
 
-`Part3.py` builds five long-only portfolios per rebalancing month from Part 1 expected returns and Part 2 covariances, writing weights for Part 4 evaluation.
+MVO takes [tree forecasts](../artifacts/part1/tree/P1_Expected_Returns.csv) as expected returns. Black–Litterman uses them as views. Minimum variance, maximum diversification and risk parity use only the [Model B covariance](../artifacts/part2/tree/P2_Covariance.csv) for the same stocks. All targets are long-only, fully invested and capped at 10% per name.
 
-## Changes from Delivered Version
+[Run the complete experiment](../docs/TREE_EXPERIMENT.md) to rebuild risk estimates, compare BL priors and risk aversion, and test the turnover penalty. To replay the base strategies using the published covariance, run the following commands from the repository root with [local data](../data/README.md).
 
-- CLI arguments use repository-relative defaults instead of working-directory filenames or module globals.
-- Removed `Performance_Summary.csv`; formal metrics, transaction costs, and the 1/N benchmark live in Part 4.
-- Validates missing inputs and incomplete covariance blocks with explicit asset/date diagnostics.
-- Five portfolio objectives remain unchanged.
+```sh
+uv run --locked python part3_portfolio/Part3.py
+uv run --locked --extra final sta4020-evaluate --weights artifacts/part3/tree-local/Portfolio_Weights.csv
+```
 
-## Usage
-
-~~~bash
-uv run python part3_portfolio/Part3.py               # real artifacts
-uv run python part3_portfolio/Part3.py \
-    --expected artifacts/sample/P1_Expected_Returns.csv \
-    --covariance artifacts/sample/P2_Covariance.csv \
-    --actual artifacts/sample/Actual_Returns.csv \
-    --output-dir /tmp/part3                          # mock artifacts
-~~~
-
-Defaults: `artifacts/part1/P1_Expected_Returns.csv`, `artifacts/part2/P2_Covariance.csv`, `artifacts/part1/Actual_Returns.csv`, output to `artifacts/part3/`.
-
-The main forecast applies month-end vendor blacklist and untradable flags; pass `--tradability-data` to both Part 3 and Part 4 for custom forecasts. Use `--max-weight 0.10` for the 10% single-name cap.
-
-For delayed execution, pass `--weights-only` and evaluate the targets with Part 4's `--next-month-close`. Weight dates identify the decision month. Part 4 records the execution dates.
-
-## MVO turnover experiment
-
-The final run also compares MVO with monthly equal weights on the top 25 and top 20 eligible FM scores. Both controls share the execution dates, eligibility masks, and fee model. The 1/N benchmark remains the primary reference. The BL mean uses a relative view-error matrix of $2\,\mathrm{diag}(\Sigma)$ because the common $\tau$ scale cancels. The optimizer uses the original covariance. [Experiment design](../docs/FINAL_EXPERIMENT_DESIGN.md)
-
-Use `sta4020-run-final --tag final-mvo-turnover --mvo-turnover-penalty 0.001`
-in the locked risk and final environment. The combined run feeds the actual
-positions and cash from Part 4 back into the next month's Part 3 decision.
-The penalty is `c × sum(abs(target_stock_weight - reference_stock_weight))`.
-Reference weights are marked at the decision close and expressed as fractions
-of total NAV, including cash. An ineligible holding has a zero target and
-contributes a constant to the loss. Target weights sum to one and observe
-the same eligibility rules and cap as the baseline.
-
-## Outputs
-
-| File | Columns | Consumer |
-| --- | --- | --- |
-| `Portfolio_Weights.csv` | Date, Model, Asset, Weight | Part 4 |
-| `OOS_Portfolio_Returns.csv` | Date, Model, Portfolio_Return | reconciliation only |
-| `Forecast_Portfolio_Metrics.csv` | Date, Model, Expected_Return, Expected_Volatility | forecast diagnostics |
-| `Tradability_Diagnostics.csv` | Date, Excluded_Assets | generated when vendor flags are active |
-
-Weights are long-only and sum to 1 per `(Date, Model)`. Part 4 handles costs, 1/N, and statistical tests.
+The first command writes month-end targets to `artifacts/part3/tree-local/`. The second simulates fills at the next close with 10 bp per side and writes to `part4_evaluation/reports/tree-local/`. Running the evaluator without a weights argument uses the published tree weights.

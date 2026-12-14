@@ -182,7 +182,7 @@ def build_forecasts(data_dir: Path, expected: pd.DataFrame, descriptors: Path | 
 def main(argv=None) -> int:
     paths = Paths()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expected", type=Path, default=paths.expected_returns)
+    parser.add_argument("--expected", type=Path, default=paths.root / "artifacts/part1/P1_Expected_Returns.csv")
     parser.add_argument("--data-dir", type=Path, default=paths.root / "data")
     parser.add_argument("--descriptors", type=Path)
     parser.add_argument("--output-dir", type=Path, default=paths.root / "artifacts/part1/final")
