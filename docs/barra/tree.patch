@@ -1,0 +1,67 @@
+diff --git a/src/sta4020_project/pipeline/final.py b/src/sta4020_project/pipeline/final.py
+index e5a6181..b4c29a9 100644
+--- a/src/sta4020_project/pipeline/final.py
++++ b/src/sta4020_project/pipeline/final.py
+@@ -7,7 +7,6 @@ from contextlib import contextmanager
+ import hashlib
+ import subprocess
+ from tempfile import TemporaryDirectory
+-from dataclasses import replace
+
+ import h5py
+ import numpy as np
+@@ -30,13 +29,7 @@ from ..part4.backtest import ranked_equal_weight, run_close_backtest
+ from ..part4.diagnostics import MVO, table, risk_comparison, final_attribution
+ from ..shared import tradability
+ from ..part2 import risk, styles, broad_risk
+-from risk_model.stable_risk import (
+-    shrink_covariance,
+-    estimate_factor_covariance,
+-    estimate_specific_variance,
+-)
+-from risk_model.integration import compute_asset_covariance
+-from risk_model.factor_model import fit_factor_model
++from risk_model.stable_risk import shrink_covariance
+
+
+ @contextmanager
+@@ -132,36 +125,9 @@ def run_final(root: Path, paths: Paths, tag: str, descriptors_path: Path | None
+         impute.to_csv(risk_dir / "factor.imputation.csv")
+         active = tradability.active_mask(dates, pool)
+
+-        # Model A. Each realized month uses the previous exposures for surviving stocks.
+-        # Estimate the common-factor covariance from the full history and freeze departed stocks.
+-        def narrow():
+-            ret = []
+-            residuals = np.full((len(dates) - 1, len(pool)), np.nan)
+-            for i, date in enumerate(dates[1:], 1):
+-                live = active.loc[date].to_numpy()
+-                sub = slice(i - 1, i + 1)
+-                r = fit_factor_model(
+-                    replace(
+-                        panel,
+-                        dates=panel.dates[sub],
+-                        asset_ids=panel.asset_ids[live],
+-                        returns=panel.returns[sub, live],
+-                        style_values=panel.style_values[sub, live],
+-                        market_caps=panel.market_caps[sub, live],
+-                        industry_membership=panel.industry_membership[sub, live],
+-                    )
+-                )
+-                ret.append(r.factor_returns[0])
+-                residuals[i - 1, live] = r.residuals[0]
+-                if date not in origins:
+-                    continue
+-                fac = estimate_factor_covariance(np.asarray(ret), eigenfactor_adjustment=False)
+-                specific = estimate_specific_variance(residuals[:i, live])
+-                cov = np.diag(np.nanvar(residuals[:i], axis=0, ddof=1))
+-                cov[np.ix_(live, live)] = compute_asset_covariance(r.exposures[1], fac, specific)
+-                yield cov
+-
+-        risk.write_covariances(risk_dir / "factor.csv", origins, pool, narrow())
++        risk.write_covariances(
++            risk_dir / "factor.csv", origins, pool, styles.factor_covariances(panel, origins)
++        )
+
+         def sample(shrink):
+             for date in origins:

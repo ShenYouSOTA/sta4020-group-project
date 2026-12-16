@@ -18,6 +18,8 @@ English | [简体中文](README.zh-CN.md)
 
 ---
 
+> **[Updated Barra results and document revisions](docs/barra/README.md)** cover both Fama–MacBeth and regression trees. The tables, PDFs and previews below still show the earlier `final-reviewed` run.
+
 End-to-end monthly quantitative equity pipeline built for **CUHK-Shenzhen STA4020**: return forecasting (**Part 1**), Barra-style risk modeling (**Part 2**), constrained portfolio construction (**Part 3**), and out-of-sample evaluation with fat-tail metrics, statistical inference, and attribution (**Part 4**).
 
 ## Deliverables & Previews
