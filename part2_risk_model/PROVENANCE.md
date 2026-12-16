@@ -3,8 +3,8 @@
 This directory is a vendored copy of the Part 2 package, not a submodule.
 
 - Upstream: https://github.com/JYWang05/barra-style-risk-model
-- Commit: 87773b2 ("Expose risk options and separate dynamic integration methods")
-- Vendored: 2026-11-21
+- Commit: fc03f13 ("Stabilize Student-t ARCH and GARCH fits on short return histories")
+- Vendored: 2026-12-16
 - Licence: MIT (see LICENSE in this directory)
 
 Why vendored rather than a submodule: the graded deliverable is a zip of the

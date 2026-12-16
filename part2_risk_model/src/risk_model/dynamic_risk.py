@@ -53,19 +53,23 @@ def _fit_series(series, garch, student_t):
     normalized = (series - series.mean()) / scale
     beta_start = 0.9 if garch else 0.0
     start = [0.0, 1 - 0.05 - beta_start, 0.05]
-    bounds = [(None, None), (1e-10, None), (0, 1)]
+    persistence_limit = 1 - 1e-8
+    second_moment = np.mean(normalized ** 2)
+    intercept_bounds = (1e-8 * second_moment, 10 * second_moment)
+    bounds = [(None, None), intercept_bounds, (0, persistence_limit)]
     if garch:
         start.append(beta_start)
-        bounds.append((0, 1))
+        bounds.append((0, persistence_limit))
     if student_t:
         start.append(8.0)
-        bounds.append((2 + 1e-6, None))
+        # Near two, the mean can match the first return and inflate later variances.
+        bounds.append((2.05, 500.0))
     if len(series) <= len(start):
         raise ValueError("history must exceed the number of fitted parameters")
 
     def stationarity(parameters):
         beta = parameters[3] if garch else 0.0
-        return 1 - 1e-8 - parameters[2] - beta
+        return persistence_limit - parameters[2] - beta
 
     fit = minimize(
         _negative_loglikelihood, start, args=(normalized, garch, student_t),
