@@ -166,7 +166,8 @@ class ReturnFeatures:
         prior_close = self.last_close.loc[month - 1]
         raw = pd.DataFrame({
             "log_size": np.log(previous_cap.loc[eligible_assets]),
-            "log_amount_21d": np.log1p(mean_amount.where(mean_amount.ge(0))),
+            # Round once after the log so platform-specific float32 math cannot split rank ties.
+            "log_amount_21d": np.log1p(mean_amount.where(mean_amount.ge(0)).astype("float64")).astype("float32"),
             "return_5d": (1 + daily.tail(5)).prod(min_count=5) - 1,
             "volatility_63d": daily.std().where(daily.count().ge(50)),
             "momentum_8w": (1 + weekly.tail(8)).prod(min_count=8) - 1,
