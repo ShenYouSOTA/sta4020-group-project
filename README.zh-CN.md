@@ -28,7 +28,7 @@
 
 | 交付物 | 在线预览 / 文档 | 源文件 | 说明 |
 | --- | --- | --- | --- |
-| **期末报告（第 4 组 Tree 对齐终稿）** | [STA4020_Group4_Report.pdf](docs/STA4020_Group4_Report.pdf) | [STA4020_Group4_Report.docx](docs/STA4020_Group4_Report.docx) | 最终 6 节报告（10 页，4 图 3 表），绑定 `tree-report-aligned`（GBDT + 动态宽样本 Barra） |
+| **期末报告（第 4 组 Tree 对齐终稿）** | [STA4020_Group4_Report.pdf](docs/STA4020_Group4_Report.pdf) | [STA4020_Group4_Report.docx](docs/STA4020_Group4_Report.docx) | 最终 6 节报告（约 2,670 词，9 页，4 图 3 表），绑定 `tree-report-aligned`（GBDT + 动态宽样本 Barra） |
 | **汇报 PPT** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | 组内提供 | 第 4 组共用的 19 页 PDF，与[回归树分支](https://github.com/ShenYouSOTA/sta4020-group-project/tree/tree_analysis)口径一致 |
 | **早期 FM 报告（Typst）** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 早期 Fama–MacBeth 版本报告，绑定 `final-reviewed`（`manifest.json`） |
 | **Barra 更新与复现补丁** | [docs/barra/README.md](docs/barra/README.md) | [tree.patch](docs/barra/tree.patch) | FM 与回归树两组 Barra 汇总对比与复现补丁 |

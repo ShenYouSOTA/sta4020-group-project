@@ -28,7 +28,7 @@ Click any thumbnail or link below to view the compiled PDFs and specifications d
 
 | Deliverable | Direct Preview / Doc | Source | Notes |
 | --- | --- | --- | --- |
-| **Final Report (Group 4, Tree-Aligned)** | [STA4020_Group4_Report.pdf](docs/STA4020_Group4_Report.pdf) | [STA4020_Group4_Report.docx](docs/STA4020_Group4_Report.docx) | Final 6-section Group 4 report (10 pages, 4 figures, 3 tables) bound to `tree-report-aligned` (GBDT + dynamic broad Barra) |
+| **Final Report (Group 4, Tree-Aligned)** | [STA4020_Group4_Report.pdf](docs/STA4020_Group4_Report.pdf) | [STA4020_Group4_Report.docx](docs/STA4020_Group4_Report.docx) | Final 6-section Group 4 report (~2,670 words, 9 pages, 4 figures, 3 tables) bound to `tree-report-aligned` (GBDT + dynamic broad Barra) |
 | **Presentation Slides** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | Group PDF | Shared 19-page Group 4 deck aligned with the [tree analysis](https://github.com/ShenYouSOTA/sta4020-group-project/tree/tree_analysis) |
 | **Earlier FM Report (Typst)** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | Earlier Fama–MacBeth-only Typst report bound to `final-reviewed` (`manifest.json`) |
 | **Barra Update Notes** | [docs/barra/README.md](docs/barra/README.md) | [tree.patch](docs/barra/tree.patch) | Aggregate FM & Tree Barra replay comparisons and reproduction patch |

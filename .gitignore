@@ -33,3 +33,9 @@ __pycache__/
 artifacts/part1/final*/
 artifacts/part2/final*/
 artifacts/part3/final*/
+
+# Distribution archives and Office lock files
+*.zip
+*.tar.gz
+*.tgz
+~$*.docx
