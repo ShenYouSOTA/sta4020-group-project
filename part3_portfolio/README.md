@@ -13,8 +13,16 @@ English | [简体中文](README.zh-CN.md)
 
 ## Usage
 
+Build Model B into a run-specific path and pass that same file to the allocator. This example uses the main FM return inputs.
+
 ~~~bash
-uv run python part3_portfolio/Part3.py               # real artifacts
+uv run --locked --extra risk sta4020-build-risk --method broad-factor \
+    --output artifacts/part2/final-part3-example/P2_Covariance.csv
+uv run --locked --extra risk python part3_portfolio/Part3.py \
+    --covariance artifacts/part2/final-part3-example/P2_Covariance.csv \
+    --risk-free-data data/risk_free.csv --max-weight 0.10 --weights-only \
+    --output-dir artifacts/part3/final-part3-example
+
 uv run python part3_portfolio/Part3.py \
     --expected artifacts/sample/P1_Expected_Returns.csv \
     --covariance artifacts/sample/P2_Covariance.csv \
@@ -22,7 +30,7 @@ uv run python part3_portfolio/Part3.py \
     --output-dir /tmp/part3                          # mock artifacts
 ~~~
 
-Defaults: `artifacts/part1/P1_Expected_Returns.csv`, `artifacts/part2/P2_Covariance.csv`, `artifacts/part1/Actual_Returns.csv`, output to `artifacts/part3/`.
+The main return inputs are `artifacts/part1/P1_Expected_Returns.csv` and `artifacts/part1/Actual_Returns.csv`. The covariance path in the command identifies the model actually used.
 
 The main forecast applies month-end vendor blacklist and untradable flags; pass `--tradability-data` to both Part 3 and Part 4 for custom forecasts. Use `--max-weight 0.10` for the 10% single-name cap.
 

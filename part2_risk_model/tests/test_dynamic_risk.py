@@ -92,6 +92,26 @@ def test_student_t_short_history_with_one_large_shock(method):
     )
 
 
+def test_garch_retries_failed_fit_with_feasible_starts(monkeypatch):
+    series = np.random.default_rng(17).standard_t(8, size=(88, 1))
+    solve = dynamic_risk.minimize
+    starts = []
+
+    def fail_initial_fit(objective, start, **options):
+        starts.append(start.copy())
+        if len(starts) == 1:
+            return SimpleNamespace(success=False, fun=np.inf, message="test failure")
+        return solve(objective, start, **options)
+
+    monkeypatch.setattr(dynamic_risk, "minimize", fail_initial_fit)
+    result = estimate_dynamic_variance(series)
+
+    assert len(starts) > 1
+    assert all(0 < start[2] + start[3] < 1 for start in starts)
+    assert result.forecast_variance.item() > 0
+    assert 2.05 <= result.degrees_of_freedom.item() <= 500
+
+
 def test_failed_fit_and_constant_series(monkeypatch):
     with pytest.raises(ValueError, match="positive"):
         estimate_dynamic_variance(np.ones((20, 1)))

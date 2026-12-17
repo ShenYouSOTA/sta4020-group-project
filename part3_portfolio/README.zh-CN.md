@@ -13,8 +13,16 @@
 
 ## 用法
 
+将 Model B 写入本次运行专用路径，再将该文件显式传给组合配置器。下例使用 `main` 的 FM 预测输入。
+
 ~~~bash
-uv run python part3_portfolio/Part3.py               # 真实产物
+uv run --locked --extra risk sta4020-build-risk --method broad-factor \
+    --output artifacts/part2/final-part3-example/P2_Covariance.csv
+uv run --locked --extra risk python part3_portfolio/Part3.py \
+    --covariance artifacts/part2/final-part3-example/P2_Covariance.csv \
+    --risk-free-data data/risk_free.csv --max-weight 0.10 --weights-only \
+    --output-dir artifacts/part3/final-part3-example
+
 uv run python part3_portfolio/Part3.py \
     --expected artifacts/sample/P1_Expected_Returns.csv \
     --covariance artifacts/sample/P2_Covariance.csv \
@@ -22,7 +30,7 @@ uv run python part3_portfolio/Part3.py \
     --output-dir /tmp/part3                          # 模拟产物
 ~~~
 
-默认输入：`artifacts/part1/P1_Expected_Returns.csv`、`artifacts/part2/P2_Covariance.csv`、`artifacts/part1/Actual_Returns.csv`；输出至 `artifacts/part3/`。
+主流程的收益输入为 `artifacts/part1/P1_Expected_Returns.csv` 与 `artifacts/part1/Actual_Returns.csv`。命令中显式指定的协方差路径标识实际使用的风险模型。
 
 主预测默认按月末黑名单与不可交易标记筛选资产；自定义预测需在 Part 3 与 Part 4 同时传入 `--tradability-data`。使用 `--max-weight 0.10` 应用 10% 单股权重上限。
 

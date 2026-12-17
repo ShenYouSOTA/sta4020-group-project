@@ -10,7 +10,7 @@ English | [简体中文](README.zh-CN.md)
 [![uv](https://img.shields.io/badge/env-uv-6e40c9)](https://docs.astral.sh/uv/)
 [![Typst](https://img.shields.io/badge/docs-Typst-239dad)](docs/final_report.typ)
 [![OOS Window](https://img.shields.io/badge/OOS-116%20months%20%7C%2050%20stocks-2e7d32)](#key-results)
-[![Tests](https://img.shields.io/badge/tests-114%20passed-2e7d32)](tests/)
+[![Tests](https://img.shields.io/badge/tests-122%20passed-2e7d32)](tests/)
 
 [Deliverables & Previews](#deliverables--previews) · [Key Results](#key-results) · [Market Assumptions](#core-financial-market-assumptions) · [Architecture](#architecture) · [Quick Start](#quick-start) · [Reproduce Final](#reproduce-final-experiment) · [TODO](#todo--known-issues)
 
@@ -18,7 +18,7 @@ English | [简体中文](README.zh-CN.md)
 
 ---
 
-> **[Updated Barra results and document revisions](docs/barra/README.md)** cover both Fama–MacBeth and regression trees. The tables, PDFs and previews below still show the earlier `final-reviewed` run.
+> **Final Group 4 Report ([PDF](docs/STA4020_Group4_Report.pdf) · [DOCX](docs/STA4020_Group4_Report.docx))** is aligned with the dynamic broad-universe Barra + regression-tree replay (`tree-report-aligned`). See [docs/barra/README.md](docs/barra/README.md) for both Fama–MacBeth and regression-tree Barra comparison notes.
 
 End-to-end monthly quantitative equity pipeline built for **CUHK-Shenzhen STA4020**: return forecasting (**Part 1**), Barra-style risk modeling (**Part 2**), constrained portfolio construction (**Part 3**), and out-of-sample evaluation with fat-tail metrics, statistical inference, and attribution (**Part 4**).
 
@@ -26,10 +26,12 @@ End-to-end monthly quantitative equity pipeline built for **CUHK-Shenzhen STA402
 
 Click any thumbnail or link below to view the compiled PDFs and specifications directly in GitHub:
 
-| Deliverable | Direct Preview / Doc | Source (Typst) | Notes |
+| Deliverable | Direct Preview / Doc | Source | Notes |
 | --- | --- | --- | --- |
-| **Final Report** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 6 sections (2,500–3,000 words) aligned with [Final Report Guideline](docs/STA4020_Final_Report_Guideline_Fall2026.pdf); bound to `final-reviewed` (`manifest.json`) |
-| **Presentation Slides** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | Group PDF | Shared 19-page Group 4 deck. Parts 3–4 show the [tree analysis](https://github.com/ShenYouSOTA/sta4020-group-project/tree/tree_analysis). The results below use Fama–MacBeth. |
+| **Final Report (Group 4, Tree-Aligned)** | [STA4020_Group4_Report.pdf](docs/STA4020_Group4_Report.pdf) | [STA4020_Group4_Report.docx](docs/STA4020_Group4_Report.docx) | Final 6-section Group 4 report (10 pages, 4 figures, 3 tables) bound to `tree-report-aligned` (GBDT + dynamic broad Barra) |
+| **Presentation Slides** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | Group PDF | Shared 19-page Group 4 deck aligned with the [tree analysis](https://github.com/ShenYouSOTA/sta4020-group-project/tree/tree_analysis) |
+| **Earlier FM Report (Typst)** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | Earlier Fama–MacBeth-only Typst report bound to `final-reviewed` (`manifest.json`) |
+| **Barra Update Notes** | [docs/barra/README.md](docs/barra/README.md) | [tree.patch](docs/barra/tree.patch) | Aggregate FM & Tree Barra replay comparisons and reproduction patch |
 | **Market Assumptions** | [MARKET_ASSUMPTIONS.md](docs/MARKET_ASSUMPTIONS.md) | — | Core financial assumptions, modeling choices & empirical boundaries ([中文](docs/MARKET_ASSUMPTIONS.zh-CN.md)) |
 | **Experiment Design** | [FINAL_EXPERIMENT_DESIGN.md](docs/FINAL_EXPERIMENT_DESIGN.md) | — | Chronological model selection, risk calibration & next-session execution rules |
 | **Engineering Plan** | [PLAN.md](docs/PLAN.md) | — | Deadlines, CSV contracts, work breakdown & risks |
@@ -38,11 +40,11 @@ Click any thumbnail or link below to view the compiled PDFs and specifications d
 <table>
   <tr>
     <td width="50%" align="center">
-      <a href="docs/deliverables/Final_Report.pdf">
-        <img src="docs/previews/report_p1.png" alt="Final Report Page 1 Preview" width="96%" />
+      <a href="docs/STA4020_Group4_Report.pdf">
+        <img src="docs/previews/group4_report_p1.png" alt="Final Group 4 Report Page 1 Preview" width="96%" />
       </a>
       <br />
-      <strong><a href="docs/deliverables/Final_Report.pdf">Open Final Report (PDF)</a></strong>
+      <strong><a href="docs/STA4020_Group4_Report.pdf">Open Final Report (PDF)</a></strong>
     </td>
     <td width="50%" align="center">
       <a href="docs/deliverables/Final_Slides.pdf">
@@ -103,31 +105,46 @@ Click any thumbnail or link below to view the compiled PDFs and specifications d
 
 ## Key Results
 
-Canonical `final-reviewed` results across **116 realized months** (Jan 2015 – Aug 2024), **50 fixed A-shares**, **10% single-name cap**, **next-session close fills**, **10 bp/side** cash-funded costs, and frozen suspended holdings:
+Final Group 4 report results (`tree-report-aligned`: **GBDT forecasts + dynamic broad-universe Barra**) across **116 realized months** (Jan 2015 – Aug 2024), **50 fixed A-shares**, **10% single-name cap**, **next-session close fills**, **10 bp/side** cash-funded costs, and frozen suspended holdings:
+
+| Strategy | Net CAGR | Ann. Volatility | Sharpe Ratio | ΔSharpe vs. 1/N [95% CI] | Max Drawdown | Monthly ES 95% | Ann. Turnover |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Mean–Variance Optimization** | **15.56%** | 34.38% | **0.528** | `+0.250 [0.046, 0.472]` | -46.58% | 18.37% | 9.06× |
+| **Tree Top-25 (Equal Weight)** | **13.20%** | 33.73% | **0.469** | `+0.192 [0.080, 0.310]` | -49.10% | 17.32% | 6.20× |
+| **Black–Litterman** | 7.58% | 31.32% | 0.321 | `+0.043 [-0.161, 0.272]` | -49.99% | 17.75% | 5.85× |
+| **Risk Parity** | 6.23% | 32.12% | 0.281 | `+0.004 [-0.023, 0.030]` | -56.14% | 18.41% | 1.17× |
+| **Eligible 1/N (Benchmark)** | 6.08% | 32.55% | 0.278 | Benchmark | -55.74% | 18.73% | 1.16× |
+| **Global Minimum Variance** | 3.28% | 30.25% | 0.188 | `-0.090 [-0.335, 0.182]` | -59.58% | 17.26% | 4.17× |
+| **Maximum Diversification** | -4.50% | 35.34% | -0.014 | `-0.292 [-0.522, -0.098]` | -73.71% | 20.96% | 5.02× |
+
+MVO's Sharpe gain over Tree Top-25 (`+0.058`, 95% CI `[-0.125, 0.240]`) is statistically unresolved, while adding an L1 turnover penalty (`c = 0.001`) lowers MVO annual turnover from `9.06×` to `7.44×` with net Sharpe `0.532`.
+
+<p align="center">
+  <img src="docs/previews/tree_wealth_drawdown.png" alt="Out-of-sample cumulative net wealth and drawdown" width="84%" />
+</p>
+
+<details>
+<summary><strong>Earlier Fama–MacBeth <code>final-reviewed</code> baseline table</strong> (click to expand)</summary>
 
 | Strategy | Net Ann. Return | Ann. Volatility | Sharpe Ratio | Calmar Ratio | Max Drawdown | Monthly ES 95% | Ann. Turnover |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Mean–Variance Optimization** | 11.0% | 36.0% | 0.406 | 0.211 | -52.1% | 19.7% | 7.90x |
-| **1/N (Eligible Benchmark)** | 7.9% | 34.4% | 0.331 | 0.155 | -51.0% | 20.2% | 1.08x |
-| **Risk Parity** | 7.5% | 34.2% | 0.322 | 0.149 | -50.7% | 20.2% | 0.97x |
-| **Black–Litterman** | 7.7% | 33.9% | 0.325 | 0.161 | -47.6% | 20.5% | 4.14x |
-| **Global Minimum Variance** | 3.8% | 34.0% | 0.218 | 0.075 | -49.9% | 22.0% | 3.43x |
-| **Maximum Diversification** | -2.8% | 37.3% | 0.049 | -0.038 | -73.5% | 21.5% | 2.45x |
+| **Mean–Variance Optimization** | 11.0% | 36.0% | 0.406 | 0.211 | -52.1% | 19.7% | 7.90× |
+| **1/N (Eligible Benchmark)** | 7.9% | 34.4% | 0.331 | 0.155 | -51.0% | 20.2% | 1.08× |
+| **Risk Parity** | 7.5% | 34.2% | 0.322 | 0.149 | -50.7% | 20.2% | 0.97× |
+| **Black–Litterman** | 7.7% | 33.9% | 0.325 | 0.161 | -47.6% | 20.5% | 4.14× |
+| **Global Minimum Variance** | 3.8% | 34.0% | 0.218 | 0.075 | -49.9% | 22.0% | 3.43× |
+| **Maximum Diversification** | -2.8% | 37.3% | 0.049 | -0.038 | -73.5% | 21.5% | 2.45× |
 
-The MVO Sharpe-gap 95% interval against 1/N is `[-0.123, +0.268]`. The L1 penalty reduces annual traded notional from `7.90x` to `6.16x`. The same-signal FM top-25 and top-20 equal-weight baselines have Sharpes of `0.460` and `0.543`. Both paired intervals against MVO include zero.
-
-<p align="center">
-  <img src="docs/previews/wealth.png" alt="Out-of-sample cumulative net wealth" width="82%" />
-</p>
+</details>
 
 ## Core Financial Market Assumptions
 
 | Part | Core Market Assumption | Modeling Decision | Empirical Evidence / Boundary |
 | --- | --- | --- | --- |
-| **Part 1 (Return)** | Cross-sectional A-share alpha is roughly linear in ranked style/technical descriptors, noisy under multiple testing, and subject to reporting lag. | Broad eligible cross-section rank scoring, Benjamini–Yekutieli (`q = 0.1`) screening, and 72-month expanding Fama–MacBeth ridge (`λ = 0.1`); 1-month lagged accounting candidates gated by a chronological gate. | The main table fixes the original FM. A 56-month development gate retains FM and the next 60 months provide a retrospective check. Vendor data vintages remain unverified. |
-| **Part 2 (Risk)** | A-share co-movement is governed by persistent market/style factors plus weakly correlated idiosyncratic variance, with regime volatility clustering. | Broad-universe Barra-style WLS factor model (up to 800 largest eligible A-shares from 2005-01, 8 styles) with expanding factor covariance and fixed-pool residual variances; compared against narrow factor, sample, and Ledoit–Wolf. | Model B is positive definite at all 116 origins. The fixed-target 1/N calibration gives 42.3% predicted and 35.6% realized annual volatility. |
-| **Part 3 (Portfolio)** | Long-only mean–variance utility with single-name caps trades expected alpha against covariance error and rebalance frictions. | Five long-only allocators (`w_i <= 10%`, `λ = 5.0`, BL with uniform prior) restricted to month-end tradable stocks; L1 turnover penalty (`c = 0.001`) tested for MVO. | Net Sharpe was 0.406 for MVO and 0.331 for 1/N. Ranking equal weights provide an additional same-signal control. |
-| **Part 4 (Evaluation & Execution)** | Month-end signals cannot fill retroactively at month-end close; A-share suspensions, blacklists, delistings, and linear fees govern net fat-tailed outcomes. | Targets frozen at month-end close and filled at next month's first trading close; 10 bp/side cash-funded fees, frozen unquoted/untradable holdings, zero-yield cash, Monthly ES 95%, and 6-month block-bootstrap CIs. | Tradable targets scale only if cash is insufficient, and drawdown includes initial NAV. Vendor release times and realized fill sizes are unavailable. The MVO Sharpe-gap interval is `[-0.123, +0.268]`. |
+| **Part 1 (Return)** | Cross-sectional A-share alpha reflects nonlinear interactions in ranked liquidity/volatility/return descriptors, noisy under multiple testing. | Broad cross-section rank scoring, Benjamini–Yekutieli (`q = 0.1`) screening, and 72-month rolling FM ridge (`λ = 0.1`) vs. gradient-boosted regression trees (GBDT). | Trees achieved higher screening Rank IC (`0.1419` vs. `0.1288`) and net CAGR (`12.36%` vs. `12.08%`). Fixed 2014 stock selection and vendor data vintages remain unverified. |
+| **Part 2 (Risk)** | A-share co-movement is governed by persistent market/style factors plus weakly correlated idiosyncratic variance, with fat tails and volatility clustering. | Broad-universe Barra WLS factor model (up to 800 largest eligible A-shares from 2005-01, 8 styles) with eigenfactor adjustment and Student-*t* GARCH(1,1) factor & residual volatilities. | Broad Barra is positive definite at all 116 origins, wins `5/5` full-window QLIKE comparisons, and predicts `36.41%` vs. `34.55%` realized volatility on matched `1/N` targets. |
+| **Part 3 (Portfolio)** | Long-only mean–variance utility with single-name caps trades expected alpha against covariance error and rebalance frictions. | Five long-only allocators (`w_i <= 10%`, `λ = 5.0`, BL with uniform/market-cap priors) restricted to month-end tradable stocks; L1 turnover penalty (`c = 0.001`) tested for MVO. | Net Sharpe was `0.528` for MVO, `0.469` for Tree Top-25, and `0.278` for Eligible `1/N`. Common factors explain `90%–94%` of variance for non-MaxDiv strategies. |
+| **Part 4 (Evaluation & Execution)** | Month-end signals cannot fill retroactively at month-end close; A-share suspensions, limit-downs, blacklists, and fees govern net fat-tailed outcomes. | Targets frozen at month-end close and filled at next month's first trading close; 10 bp/side cash-funded fees, frozen unquoted/untradable holdings, zero-yield cash, Monthly ES 95%, and 6-month block-bootstrap CIs. | Frozen holdings occurred in `53–65` of `116` months, peaking at `44.6%–58.1%` NAV on 2020-02-03. Publication timestamps and nonlinear market impact are unavailable. |
 
 For the full mathematical specification, institutional rationale, and implementation boundaries, see [docs/MARKET_ASSUMPTIONS.md](docs/MARKET_ASSUMPTIONS.md) ([简体中文](docs/MARKET_ASSUMPTIONS.zh-CN.md)).
 
@@ -163,7 +180,7 @@ flowchart TD
 | `artifacts/` | Cross-part CSV contracts (`part1/`, `part2/`, `part3/`, `sample/`) | Shared |
 | `data/` | Raw course data (~530 MB + 609 MB descriptors, untracked); see [data/README.md](data/README.md) | Shared |
 | `docs/` | Guidelines, market assumptions, plan, Typst sources, PDFs (`deliverables/`) & PNGs (`previews/`) | Shared |
-| `tests/` | Unit & AST architecture tests (114 tests total with `part2_risk_model/tests`) | Shared |
+| `tests/` | Unit & AST architecture tests (122 tests total with `part2_risk_model/tests`) | Shared |
 
 ## Quick Start
 
@@ -220,12 +237,15 @@ uv run python part3_portfolio/Part3.py \
   --output-dir artifacts/part3/run1
 
 # Part 4: validate and evaluate (--cost-sweep '' skips 0/10/30/50 bp table)
-uv run sta4020-check-artifacts --weights artifacts/part3/run1/Portfolio_Weights.csv
+uv run sta4020-check-artifacts --covariance artifacts/part2/run1.csv \
+  --weights artifacts/part3/run1/Portfolio_Weights.csv
 uv run --extra final sta4020-evaluate --tag run1 --cost-bps 10 --next-month-close \
   --weights artifacts/part3/run1/Portfolio_Weights.csv
 ```
 
 Pass `--descriptors /path/to/descriptors.pkl` to reuse an unpacked copy of `data/addition/descriptors.zip` (compact subset cache is enabled automatically). Pass `--tradability-data data` to both Part 3 and Part 4 for custom forecast files.
+
+Broad Barra forecasts use data through the last forecast origin. Add `--include-next-realization` when exporting the realized factor returns for offline attribution. The final pipeline sets this option automatically.
 
 </details>
 

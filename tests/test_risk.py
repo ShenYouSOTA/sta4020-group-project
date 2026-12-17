@@ -93,3 +93,42 @@ def test_broad_forecast_ignores_next_realization_and_future_styles():
         history.coverage.iloc[7][["Formation", "Realization"]],
         pd.Series([dates[7], dates[8]], index=["Formation", "Realization"], name=7, dtype=object),
     )
+
+
+def test_broad_cli_needs_next_returns_only_for_attribution(tmp_path, monkeypatch):
+    pytest.importorskip("risk_model.factor_model")
+    from sta4020_project.part2 import broad_risk, risk
+
+    rng = np.random.default_rng(2026)
+    dates = pd.date_range("2020-01", periods=18, freq="ME")
+    assets = pd.Index([f"{i:06d}.SZ" for i in range(120)])
+    origins = dates[[-2]]
+    pool = assets[:20]
+    returns = pd.DataFrame(rng.normal(0, .04, (18, 120)), index=dates, columns=assets)
+    caps = pd.DataFrame(1.0, index=dates[:-1], columns=assets)
+    size = pd.DataFrame(rng.normal(size=caps.shape), index=caps.index, columns=assets)
+    returns_path = tmp_path / "monthly_returns.pkl"
+    returns.iloc[:-1].to_pickle(returns_path)
+    caps.to_pickle(tmp_path / "mcap.pkl")
+    pd.DataFrame(0.0, index=origins, columns=pool).to_csv(tmp_path / "expected.csv", index_label="Date")
+    pd.DataFrame({"Asset": pool}).to_csv(tmp_path / "universe.csv", index=False)
+    monkeypatch.setattr(broad_risk, "descriptor_fields", lambda data, file, dates, assets, names: {
+        "mktcap": caps.reindex(dates), "size": size.reindex(dates),
+    })
+    monkeypatch.setattr(broad_risk, "build_styles", lambda fields: {"size": fields["size"]})
+    monkeypatch.setattr(broad_risk, "monthly_risk_free", lambda path, dates: pd.Series(0.0, index=dates))
+    common = ["--expected", str(tmp_path / "expected.csv"), "--universe", str(tmp_path / "universe.csv"),
+              "--data-dir", str(tmp_path), "--broad-start", "2020-01", "--history-start", "2020-01"]
+
+    forecast = tmp_path / "forecast.csv"
+    assert risk.main([*common, "--output", str(forecast)]) == 0
+    forecast_factors = pd.read_csv(forecast.with_suffix(".factors.csv"), index_col=0, parse_dates=True)
+    assert forecast_factors.index[-1] == origins[-1]
+
+    returns.to_pickle(returns_path)
+    attribution = tmp_path / "attribution.csv"
+    assert risk.main([*common, "--output", str(attribution), "--include-next-realization"]) == 0
+    realized_factors = pd.read_csv(attribution.with_suffix(".factors.csv"), index_col=0, parse_dates=True)
+    assert realized_factors.index[-1] == dates[-1]
+    pd.testing.assert_frame_equal(forecast_factors, realized_factors.iloc[:-1])
+    assert forecast.read_bytes() == attribution.read_bytes()

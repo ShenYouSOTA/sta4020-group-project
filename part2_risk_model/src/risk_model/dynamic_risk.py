@@ -71,13 +71,28 @@ def _fit_series(series, garch, student_t):
         beta = parameters[3] if garch else 0.0
         return persistence_limit - parameters[2] - beta
 
-    fit = minimize(
-        _negative_loglikelihood, start, args=(normalized, garch, student_t),
-        method="SLSQP", bounds=bounds,
-        constraints=[{"type": "ineq", "fun": stationarity}],
-        options={"maxiter": 500, "ftol": 1e-9},
-    )
-    if not fit.success or not np.isfinite(fit.fun) or stationarity(fit.x) < -1e-9:
+    def solve(initial):
+        return minimize(
+            _negative_loglikelihood, initial, args=(normalized, garch, student_t),
+            method="SLSQP", bounds=bounds,
+            constraints=[{"type": "ineq", "fun": stationarity}],
+            options={"maxiter": 500, "ftol": 1e-9},
+        )
+
+    def converged(result):
+        return result.success and np.isfinite(result.fun) and stationarity(result.x) >= -1e-9
+
+    fit = solve(start)
+    if garch and not converged(fit):
+        # A single highly persistent start can make SLSQP fail on a finite history.
+        retries = []
+        for alpha_start, beta_start in ((0.10, 0.60), (0.20, 0.30), (0.05, 0.0)):
+            initial = [start[0], 1 - alpha_start - beta_start, alpha_start, beta_start, *start[4:]]
+            candidate = solve(initial)
+            if converged(candidate):
+                retries.append(candidate)
+        fit = min(retries, key=lambda candidate: candidate.fun, default=fit)
+    if not converged(fit):
         raise ValueError(f"volatility optimization failed: {fit.message}")
     mean, omega, alpha = fit.x[:3]
     beta = fit.x[3] if garch else 0.0

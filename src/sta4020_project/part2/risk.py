@@ -80,7 +80,11 @@ def main(argv=None) -> int:
     parser.add_argument("--method", choices=["sample", "ledoit-wolf", "factor", "broad-factor"], default="broad-factor")
     parser.add_argument("--descriptors", type=Path, help="optional extracted descriptors.pkl")
     parser.add_argument("--broad-start", default="2005-01")
+    parser.add_argument("--include-next-realization", action="store_true",
+                        help="include the final realized factor returns for offline broad Barra attribution")
     args = parser.parse_args(argv)
+    if args.include_next_realization and args.method != "broad-factor":
+        parser.error("--include-next-realization requires --method broad-factor")
 
     expected = read_wide(args.expected)
     assets = pd.read_csv(args.universe)["Asset"].tolist()
@@ -98,7 +102,8 @@ def main(argv=None) -> int:
         from .broad_risk import load_history, write_broad_risk
 
         history = load_history(args.data_dir, args.descriptors, origins, pd.Index(assets),
-                               dates[0], args.broad_start)
+                               dates[0], args.broad_start,
+                               include_next_realization=args.include_next_realization)
         write_broad_risk(args.output, history, origins, assets)
         print(f"broad-factor: wrote {len(origins)} covariance blocks for {len(assets)} assets to {args.output}")
         return 0

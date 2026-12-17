@@ -10,7 +10,7 @@
 [![uv](https://img.shields.io/badge/env-uv-6e40c9)](https://docs.astral.sh/uv/)
 [![Typst](https://img.shields.io/badge/docs-Typst-239dad)](docs/final_report.typ)
 [![OOS Window](https://img.shields.io/badge/OOS-116%20个月%20%7C%2050%20只股票-2e7d32)](#核心结果)
-[![Tests](https://img.shields.io/badge/tests-114%20passed-2e7d32)](tests/)
+[![Tests](https://img.shields.io/badge/tests-122%20passed-2e7d32)](tests/)
 
 [报告与 PPT 预览](#报告与-ppt-预览) · [核心结果](#核心结果) · [金融市场假设](#核心金融市场假设) · [项目架构](#项目架构) · [快速开始](#快速开始) · [复现期末实验](#复现期末实验) · [待办清单](#待办与已知问题todo)
 
@@ -18,7 +18,7 @@
 
 ---
 
-> **[Barra 更新结果及文档修订建议](docs/barra/README.md)** 涵盖 Fama–MacBeth 和回归树两组实验。下方表格、PDF 和预览图仍对应原来的 `final-reviewed` 版本。
+> **第 4 组期末报告终稿（[PDF](docs/STA4020_Group4_Report.pdf) · [DOCX](docs/STA4020_Group4_Report.docx)）** 已对齐动态宽样本 Barra 与回归树回放结果（`tree-report-aligned`）。Fama–MacBeth 与回归树两组 Barra 更新对照说明见 [docs/barra/README.md](docs/barra/README.md)。
 
 **香港中文大学（深圳）STA4020** 端到端月度量化权益研究流程，包含四个自治部分：预期收益预测（**Part 1**）、Barra 风格风险模型（**Part 2**）、约束投资组合构建（**Part 3**）以及样本外肥尾评估、统计检验与归因分析（**Part 4**）。
 
@@ -26,10 +26,12 @@
 
 点击下方缩略图或链接，可在 GitHub 中直接在线预览编译好的 PDF 报告、演示文稿与项目规范：
 
-| 交付物 | 在线预览 / 文档 | Typst 源码 | 说明 |
+| 交付物 | 在线预览 / 文档 | 源文件 | 说明 |
 | --- | --- | --- | --- |
-| **期末报告** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 完整 6 节（2,500–3,000 词），对齐[期末报告指南](docs/STA4020_Final_Report_Guideline_Fall2026.pdf)，绑定 `final-reviewed`（`manifest.json`） |
-| **汇报 PPT** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | 组内提供 | 第 4 组共用的 19 页 PDF。第 3、4 部分展示 [回归树分支](https://github.com/ShenYouSOTA/sta4020-group-project/tree/tree_analysis) 的结果。本分支下方的结果使用 Fama–MacBeth。 |
+| **期末报告（第 4 组 Tree 对齐终稿）** | [STA4020_Group4_Report.pdf](docs/STA4020_Group4_Report.pdf) | [STA4020_Group4_Report.docx](docs/STA4020_Group4_Report.docx) | 最终 6 节报告（10 页，4 图 3 表），绑定 `tree-report-aligned`（GBDT + 动态宽样本 Barra） |
+| **汇报 PPT** | [Final_Slides.pdf](docs/deliverables/Final_Slides.pdf) | 组内提供 | 第 4 组共用的 19 页 PDF，与[回归树分支](https://github.com/ShenYouSOTA/sta4020-group-project/tree/tree_analysis)口径一致 |
+| **早期 FM 报告（Typst）** | [Final_Report.pdf](docs/deliverables/Final_Report.pdf) | [final_report.typ](docs/final_report.typ) | 早期 Fama–MacBeth 版本报告，绑定 `final-reviewed`（`manifest.json`） |
+| **Barra 更新与复现补丁** | [docs/barra/README.md](docs/barra/README.md) | [tree.patch](docs/barra/tree.patch) | FM 与回归树两组 Barra 汇总对比与复现补丁 |
 | **金融市场假设** | [MARKET_ASSUMPTIONS.zh-CN.md](docs/MARKET_ASSUMPTIONS.zh-CN.md) | — | Part 1–4 核心金融市场假设、建模决策与实证边界（[English](docs/MARKET_ASSUMPTIONS.md)） |
 | **期末实验设计** | [FINAL_EXPERIMENT_DESIGN.md](docs/FINAL_EXPERIMENT_DESIGN.md) | — | 按时间切分的模型选择、风险校准与次期首日收盘成交规则 |
 | **工程计划** | [PLAN.zh-CN.md](docs/PLAN.zh-CN.md) | — | 截止时间、CSV 产物契约、任务拆解与风险清单 |
@@ -38,11 +40,11 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <a href="docs/deliverables/Final_Report.pdf">
-        <img src="docs/previews/report_p1.png" alt="期末报告首页预览" width="96%" />
+      <a href="docs/STA4020_Group4_Report.pdf">
+        <img src="docs/previews/group4_report_p1.png" alt="第 4 组期末报告首页预览" width="96%" />
       </a>
       <br />
-      <strong><a href="docs/deliverables/Final_Report.pdf">查看期末报告（PDF）</a></strong>
+      <strong><a href="docs/STA4020_Group4_Report.pdf">查看期末报告（PDF）</a></strong>
     </td>
     <td width="50%" align="center">
       <a href="docs/deliverables/Final_Slides.pdf">
@@ -103,31 +105,46 @@
 
 ## 核心结果
 
-采用规范结果 `final-reviewed`，覆盖 **116 个样本外实现月份**（2015-01 至 2024-08）、**50 只固定 A 股**、**10% 单股权重上限**、**次月首个交易日收盘成交**、**单边 10 bp** 现金扣费及停牌冻结规则：
+第 4 组期末报告终稿实测结果（`tree-report-aligned`：**GBDT 回归树预测 + 动态宽样本 Barra 风险模型**），覆盖 **116 个样本外实现月份**（2015-01 至 2024-08）、**50 只固定 A 股**、**10% 单股权重上限**、**次月首个交易日收盘成交**、**单边 10 bp** 现金扣费及停牌冻结规则：
+
+| 策略 | 净年化收益 | 年化波动率 | 夏普比率 | 相对 1/N 夏普差 [95% CI] | 最大回撤 | 月度 ES 95% | 年化换手 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **均值方差优化（MVO）** | **15.56%** | 34.38% | **0.528** | `+0.250 [0.046, 0.472]` | -46.58% | 18.37% | 9.06× |
+| **Tree Top-25（等权基线）** | **13.20%** | 33.73% | **0.469** | `+0.192 [0.080, 0.310]` | -49.10% | 17.32% | 6.20× |
+| **Black–Litterman** | 7.58% | 31.32% | 0.321 | `+0.043 [-0.161, 0.272]` | -49.99% | 17.75% | 5.85× |
+| **风险平价（Risk Parity）** | 6.23% | 32.12% | 0.281 | `+0.004 [-0.023, 0.030]` | -56.14% | 18.41% | 1.17× |
+| **Eligible 1/N（等权基准）** | 6.08% | 32.55% | 0.278 | 基准 | -55.74% | 18.73% | 1.16× |
+| **全局最小方差（GMV）** | 3.28% | 30.25% | 0.188 | `-0.090 [-0.335, 0.182]` | -59.58% | 17.26% | 4.17× |
+| **最大分散化（MaxDiv）** | -4.50% | 35.34% | -0.014 | `-0.292 [-0.522, -0.098]` | -73.71% | 20.96% | 5.02× |
+
+MVO 相对 Tree Top-25 的夏普差（`+0.058`，95% CI `[-0.125, 0.240]`）在统计上尚未显著拉开；对 MVO 引入 L1 换手惩罚（`c = 0.001`）可将年化双向换手由 `9.06×` 降至 `7.44×`，净夏普微升至 `0.532`。
+
+<p align="center">
+  <img src="docs/previews/tree_wealth_drawdown.png" alt="样本外净值曲线与动态回撤" width="84%" />
+</p>
+
+<details>
+<summary><strong>早期 Fama–MacBeth <code>final-reviewed</code> 对照表</strong>（点击展开）</summary>
 
 | 策略 | 净年化收益 | 年化波动率 | 夏普比率 | 卡玛比率 | 最大回撤 | 月度 ES 95% | 年化换手 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **均值方差优化（MVO）** | 11.0% | 36.0% | 0.406 | 0.211 | -52.1% | 19.7% | 7.90x |
-| **1/N（可交易等权基准）** | 7.9% | 34.4% | 0.331 | 0.155 | -51.0% | 20.2% | 1.08x |
-| **风险平价（Risk Parity）** | 7.5% | 34.2% | 0.322 | 0.149 | -50.7% | 20.2% | 0.97x |
-| **Black–Litterman** | 7.7% | 33.9% | 0.325 | 0.161 | -47.6% | 20.5% | 4.14x |
-| **全局最小方差（GMV）** | 3.8% | 34.0% | 0.218 | 0.075 | -49.9% | 22.0% | 3.43x |
-| **最大分散化** | -2.8% | 37.3% | 0.049 | -0.038 | -73.5% | 21.5% | 2.45x |
+| **均值方差优化（MVO）** | 11.0% | 36.0% | 0.406 | 0.211 | -52.1% | 19.7% | 7.90× |
+| **1/N（可交易等权基准）** | 7.9% | 34.4% | 0.331 | 0.155 | -51.0% | 20.2% | 1.08× |
+| **风险平价（Risk Parity）** | 7.5% | 34.2% | 0.322 | 0.149 | -50.7% | 20.2% | 0.97× |
+| **Black–Litterman** | 7.7% | 33.9% | 0.325 | 0.161 | -47.6% | 20.5% | 4.14× |
+| **全局最小方差（GMV）** | 3.8% | 34.0% | 0.218 | 0.075 | -49.9% | 22.0% | 3.43× |
+| **最大分散化** | -2.8% | 37.3% | 0.049 | -0.038 | -73.5% | 21.5% | 2.45× |
 
-MVO 相对 1/N 的夏普差 95% 区间为 `[-0.123, +0.268]`。L1 惩罚将年化成交额从 `7.90x` 降至 `6.16x`。同信号探索性对照中，FM 前 25 与前 20 等权的夏普分别为 `0.460` 和 `0.543`，两者相对 MVO 的区间均跨零。
-
-<p align="center">
-  <img src="docs/previews/wealth.png" alt="样本外净值曲线" width="82%" />
-</p>
+</details>
 
 ## 核心金融市场假设
 
 | 模块 | 核心金融市场假设 | 建模决策 | 实证证据与边界 |
 | --- | --- | --- | --- |
-| **Part 1（收益预测）** | A 股短周期横截面超额收益与排序后的量价/财务特征近似线性相关，但面临多重检验噪声与财报披露滞后。 | 宽样本可交易截面排序打分、Benjamini–Yekutieli（`q = 0.1`）筛选与 72 个月滚动 Fama–MacBeth 岭回归（`λ = 0.1`）；1 个月滞后财务扩展因子按时间切分验证。 | 主表固定 11 候选 FM。前 56 个月的财报晋级规则保留 FM，后 60 个月用于回顾性检验。供应商历史版本仍待核实。 |
-| **Part 2（风险模型）** | A 股联动主要由持续的市场与风格共同因子驱动、叠加弱相关特质方差，但市场波动存在时变聚集。 | 宽样本 Barra 风格 WLS 因子模型（2005-01 起最多 800 只大市值可交易 A 股、8 个风格因子），配合扩张期因子协方差与固定池特质方差；与窄因子、样本协方差、Ledoit–Wolf 横向对照。 | 模型 B 全部 116 期正定，同期固定目标 1/N 的预测与实现年化波动率为 42.3% 和 35.6%。 |
-| **Part 3（组合构建）** | 纯多头均值方差效用与单股集中度上限能够在预期 Alpha、协方差估计误差与调仓摩擦之间取得权衡。 | 构建 5 种纯多头约束配置器（`w_i <= 10%`、`λ = 5.0`、BL 均匀先验），仅在月末可交易股票池内优化；对 MVO 做 `c = 0.001` L1 换手惩罚对照。 | MVO 相对 1/N 的净夏普为 0.406 对 0.331。排序等权是额外的同信号对照。 |
-| **Part 4（评估与执行）** | 月末信号无法回溯至当月收盘成交；A 股停牌、黑名单、退市与线性交易成本显著塑造净收益与肥尾风险。 | 月末收盘冻结目标权重并在次月首个交易日收盘模拟成交；单边 10 bp 现金扣费、缺价/停牌冻结持仓、闲置现金零收益，结合月度 ES 95% 与 6 个月分块自助法检验。 | 资金不足才缩放可交易目标，回撤纳入期初净值。供应商发布时间和实际成交量未知。MVO 夏普差区间为 `[-0.123, +0.268]`。 |
+| **Part 1（收益预测）** | A 股短周期横截面超额收益受流动性、波动率与收益特征的非线性交互驱动，并面临多重检验噪声。 | 宽样本可交易截面排序打分、Benjamini–Yekutieli（`q = 0.1`）筛选与 72 个月滚动 FM 岭回归（`λ = 0.1`）及梯度提升回归树（GBDT）对照。 | 回归树初始筛选 Rank IC（`0.1419` vs. `0.1288`）与净年化（`12.36%` vs. `12.08%`）均占优；2014 年末固定选股与供应商历史版本仍待核实。 |
+| **Part 2（风险模型）** | A 股联动主要由持续的市场与风格共同因子驱动、叠加弱相关特质方差，并存在肥尾与波动聚集。 | 宽样本 Barra WLS 因子模型（2005-01 起最多 800 只大市值 A 股、8 个风格因子），配合特征因子调整与 Student-*t* GARCH(1,1) 动态因子与特质波动率。 | 宽样本 Barra 全部 116 期正定，全窗口匹配 QLIKE 5/5 胜出，同期固定目标 `1/N` 预测与实现波动率为 `36.41%` 对 `34.55%`。 |
+| **Part 3（组合构建）** | 纯多头均值方差效用与单股集中度上限能够在预期 Alpha、协方差估计误差与调仓摩擦之间取得权衡。 | 构建 5 种纯多头约束配置器（`w_i <= 10%`、`λ = 5.0`、BL 均匀/市值先验），仅在月末可交易股票池内优化；对 MVO 做 `c = 0.001` L1 换手惩罚对照。 | 净夏普分别为 MVO `0.528`、Tree Top-25 `0.469`、`1/N` `0.278`；除 MaxDiv 外共同因子方差占比达 `90%–94%`。 |
+| **Part 4（评估与执行）** | 月末信号无法回溯至当月收盘成交；A 股停牌、跌停、黑名单与交易成本显著塑造净收益与肥尾风险。 | 月末收盘冻结目标权重并在次月首个交易日收盘模拟成交；单边 10 bp 现金扣费、缺价/停牌冻结持仓、闲置现金零收益，结合月度 ES 95% 与 6 个月分块自助法检验。 | 116 期中有 `53–65` 期出现冻结持仓（2020-02-03 峰值达 `44.6%–58.1%` NAV）；公告时间戳与非线性冲击成本数据缺失。 |
 
 完整的数学公式推导、制度背景与实现边界请见 [docs/MARKET_ASSUMPTIONS.zh-CN.md](docs/MARKET_ASSUMPTIONS.zh-CN.md)（[English](docs/MARKET_ASSUMPTIONS.md)）。
 
@@ -163,7 +180,7 @@ flowchart TD
 | `artifacts/` | 跨部分 CSV 产物（`part1/`、`part2/`、`part3/`、`sample/`） | 共享 |
 | `data/` | 原始课程数据（约 530 MB + 609 MB 描述变量，不提交）；见[数据说明](data/README.zh-CN.md) | 共享 |
 | `docs/` | 官方指南、市场假设、计划、Typst 源码、编译成品（`deliverables/`）与预览图（`previews/`） | 共享 |
-| `tests/` | 单元测试与 AST 架构边界测试（与 `part2_risk_model/tests` 共 114 项） | 共享 |
+| `tests/` | 单元测试与 AST 架构边界测试（与 `part2_risk_model/tests` 共 122 项） | 共享 |
 
 ## 快速开始
 
@@ -220,12 +237,15 @@ uv run python part3_portfolio/Part3.py \
   --output-dir artifacts/part3/run1
 
 # Part 4：校验与评估（传入 --cost-sweep '' 可跳过 0/10/30/50 bp 敏感性表）
-uv run sta4020-check-artifacts --weights artifacts/part3/run1/Portfolio_Weights.csv
+uv run sta4020-check-artifacts --covariance artifacts/part2/run1.csv \
+  --weights artifacts/part3/run1/Portfolio_Weights.csv
 uv run --extra final sta4020-evaluate --tag run1 --cost-bps 10 --next-month-close \
   --weights artifacts/part3/run1/Portfolio_Weights.csv
 ```
 
 若已有解压后的描述变量文件，可传入 `--descriptors /path/to/descriptors.pkl`（内置紧凑子集缓存会自动复用）。使用自定义预测文件时，在 Part 3 与 Part 4 同时传入 `--tradability-data data`。
+
+Broad Barra 预测使用截至最后决策月的数据。事后归因需要末期已实现因子收益时，传入 `--include-next-realization`。正式评估流程会自动设置该参数。
 
 </details>
 

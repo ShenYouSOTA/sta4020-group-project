@@ -1,5 +1,5 @@
 diff --git a/src/sta4020_project/pipeline/final.py b/src/sta4020_project/pipeline/final.py
-index e5a6181..b4c29a9 100644
+index e5a6181..3618173 100644
 --- a/src/sta4020_project/pipeline/final.py
 +++ b/src/sta4020_project/pipeline/final.py
 @@ -7,7 +7,6 @@ from contextlib import contextmanager
@@ -25,7 +25,17 @@ index e5a6181..b4c29a9 100644
 
 
  @contextmanager
-@@ -132,36 +125,9 @@ def run_final(root: Path, paths: Paths, tag: str, descriptors_path: Path | None
+@@ -126,42 +119,18 @@ def run_final(root: Path, paths: Paths, tag: str, descriptors_path: Path | None
+     def build_risk():
+         dates = pd.date_range(cfg.part2.history_start, origins[-1], freq=pd.offsets.MonthEnd())
+         returns = monthly_panel(pd.read_pickle(data / "monthly_returns.pkl"), dates, pool)
+-        history = broad_risk.load_history(data, descriptors_path, origins, pool, dates[0], cfg.part2.broad_start)
++        history = broad_risk.load_history(
++            data, descriptors_path, origins, pool, dates[0], cfg.part2.broad_start,
++            include_next_realization=True,
++        )
+         broad_risk.write_broad_risk(broad, history, origins, pool)
+         panel, impute = styles.load_risk_panel(data, returns, descriptors_path)
          impute.to_csv(risk_dir / "factor.imputation.csv")
          active = tradability.active_mask(dates, pool)
 

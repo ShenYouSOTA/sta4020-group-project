@@ -145,6 +145,8 @@ def run_final(
 
     def build_risk(method: str, destination: Path, descriptors: Path) -> Path:
         args = ["--method", method, "--output", str(destination)]
+        if method == "broad-factor":
+            args.append("--include-next-realization")
         commands.append(["sta4020-build-risk", *args, *recorded_descriptor_args(descriptors)])
         risk.main([*args, "--descriptors", str(descriptors)])
         return destination

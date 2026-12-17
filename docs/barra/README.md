@@ -73,7 +73,8 @@ For the tree comparison, use a separate clean clone containing this PR and the [
 pr=$(git rev-parse HEAD)
 git switch --detach 1834e5d
 git diff 515503e "$pr" -- part2_risk_model tests/test_risk.py \
-  src/sta4020_project/part2/broad_risk.py src/sta4020_project/part2/styles.py | git apply -3
+  src/sta4020_project/part2/broad_risk.py src/sta4020_project/part2/risk.py \
+  src/sta4020_project/part2/styles.py | git apply -3
 git show "$pr":docs/barra/tree.patch | git apply
 ```
 

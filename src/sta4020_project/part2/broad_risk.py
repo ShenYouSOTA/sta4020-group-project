@@ -46,10 +46,13 @@ def _factor_holdings(exposures, caps, dummies):
 
 
 def estimate_history(returns, caps, styles, fixed_assets, specific_start, *, max_names: int = 800) -> BroadHistory:
-    """Normalize using the formation sample, before filtering for observed labels."""
-    dates = returns.index
+    """Normalize at formation and optionally fit one extra realized return."""
+    dates = caps.index
+    return_dates = returns.index
     positions = returns.columns.get_indexer(fixed_assets)
-    if (positions < 0).any() or not caps.index.equals(dates) or not caps.columns.equals(returns.columns):
+    if ((positions < 0).any() or not caps.columns.equals(returns.columns)
+            or len(return_dates) - len(dates) not in (0, 1)
+            or not return_dates[:len(dates)].equals(dates)):
         raise ValueError("broad panel and fixed assets are misaligned")
     values = returns.to_numpy()
     caps = caps.to_numpy()
@@ -82,9 +85,9 @@ def estimate_history(returns, caps, styles, fixed_assets, specific_start, *, max
             **{f"Missing_{name}": count for name, count in zip(styles, missing.sum(axis=0), strict=True)},
         }
         coverage.append(audit)
-        if i == len(dates) - 1:
+        if i + 1 == len(return_dates):
             break
-        realized = dates[i + 1]
+        realized = return_dates[i + 1]
         fit = selected[np.isfinite(values[i + 1, selected])]
         if DELISTED_ASSET in returns and realized >= DELISTED_FROM:
             fit = fit[fit != returns.columns.get_loc(DELISTED_ASSET)]
@@ -102,17 +105,21 @@ def estimate_history(returns, caps, styles, fixed_assets, specific_start, *, max
         residuals.append(residual)
         audit.update(Realization=realized, WithRealizedReturn=len(fit))
     return BroadHistory(
-        pd.DataFrame(factors, index=dates[1:].rename("Realization"), columns=factor_names),
-        pd.DataFrame(residuals, index=dates[1:].rename("Realization"), columns=fixed_assets),
+        pd.DataFrame(factors, index=return_dates[1:].rename("Realization"), columns=factor_names),
+        pd.DataFrame(residuals, index=return_dates[1:].rename("Realization"), columns=fixed_assets),
         np.stack(exposures), pd.DataFrame(coverage),
     )
 
 
-def load_history(data_dir, descriptors, origins, fixed_assets, specific_start, broad_start) -> BroadHistory:
-    dates = pd.date_range(broad_start, origins[-1] + pd.offsets.MonthEnd(), freq="ME")
+def load_history(data_dir, descriptors, origins, fixed_assets, specific_start, broad_start, *,
+                 include_next_realization: bool = False) -> BroadHistory:
+    dates = pd.date_range(broad_start, origins[-1], freq="ME")
+    return_dates = dates
+    if include_next_realization:
+        return_dates = dates.append(pd.DatetimeIndex([origins[-1] + pd.offsets.MonthEnd()]))
     raw_returns = pd.read_pickle(data_dir / "monthly_returns.pkl")
     assets = raw_returns.columns[raw_returns.columns.str.fullmatch(r"\d{6}\.(SH|SZ)")].sort_values()
-    returns = monthly_panel(raw_returns, dates, assets)
+    returns = monthly_panel(raw_returns, return_dates, assets)
     caps = monthly_panel(pd.read_pickle(data_dir / "mcap.pkl"), dates, assets)
     fields = descriptor_fields(data_dir, descriptors, dates, assets, STYLE_FIELD_NAMES)
     common = np.isfinite(fields["mktcap"]) & np.isfinite(caps)
@@ -123,7 +130,7 @@ def load_history(data_dir, descriptors, origins, fixed_assets, specific_start, b
         for field in fields.values():
             field.loc[dates >= DELISTED_FROM, DELISTED_ASSET] = np.nan
     styles = build_styles(fields)
-    risk_free = monthly_risk_free(data_dir / "risk_free.csv", dates)
+    risk_free = monthly_risk_free(data_dir / "risk_free.csv", return_dates)
     if not isinstance(risk_free, pd.Series):
         raise ValueError("valid daily risk-free data is required for the factor model")
     return estimate_history(returns.sub(risk_free, axis=0), caps, styles, fixed_assets, specific_start)
