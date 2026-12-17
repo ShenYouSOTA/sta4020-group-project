@@ -7,13 +7,13 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 from risk_model.factor_model import RiskPanel, fit_factor_model
-from risk_model.integration import compute_asset_covariance
-from risk_model.stable_risk import estimate_factor_covariance, estimate_specific_variance
+from risk_model.dynamic_risk import estimate_dynamic_variance
+from risk_model.integration import compute_asset_covariance, rescale_covariance
+from risk_model.stable_risk import estimate_factor_covariance
 
 from ..shared.descriptors import descriptor_fields
 from ..shared.market_data import monthly_panel, monthly_risk_free
-from ..shared.tradability import DELISTED_ASSET, DELISTED_FROM
-from .risk import restore_delisted_asset
+from ..shared.tradability import DELISTED_ASSET, DELISTED_FROM, DEFAULT_DELISTINGS, active_mask
 
 STYLES = {
     "size": ("mktcap",),
@@ -94,39 +94,48 @@ def load_risk_panel(data_dir, returns: pd.DataFrame, extracted_path=None):
     return panel, pd.DataFrame(missing).rename_axis("Date")
 
 
-def factor_covariances(panel, origins):
-    """Use expanding factor and residual sample estimates through each origin."""
-    assets = pd.Index(panel.asset_ids)
-    before = panel.dates < DELISTED_FROM.to_datetime64()
-    has_delisting = DELISTED_ASSET in assets and np.any(~before)
-    split = int(before.sum()) if has_delisting else len(panel.dates)
-    early = fit_factor_model(replace(
-        panel, dates=panel.dates[:split], returns=panel.returns[:split],
-        style_values=panel.style_values[:split], market_caps=panel.market_caps[:split],
-        industry_membership=panel.industry_membership[:split],
-    ))
-    if has_delisting:
-        active = np.asarray(assets != DELISTED_ASSET)
-        start = split - 1
-        later = fit_factor_model(replace(
-            panel, dates=panel.dates[start:], asset_ids=panel.asset_ids[active],
-            returns=panel.returns[start:, active], market_caps=panel.market_caps[start:, active],
-            style_values=panel.style_values[start:, active],
-            industry_membership=panel.industry_membership[start:, active],
-        ))
-        factors = np.concatenate([early.factor_returns, later.factor_returns])
-        active_residuals = np.concatenate([early.residuals[:, active], later.residuals])
-        frozen = early.residuals[:, ~active].var(ddof=1)
+def default_components(factors, residuals):
+    """Apply the upstream defaults to the group's precomputed return histories."""
+    # One constrained industry has identically zero return. Keep its slot for attribution.
+    if not np.all(factors[:, 1] == 0):
+        raise ValueError("expected the single constrained industry to have zero return")
+    keep = np.arange(factors.shape[1]) != 1
+    returns = factors[:, keep]
+    stable = estimate_factor_covariance(returns)
+    variance = estimate_dynamic_variance(returns).forecast_variance
+    covariance = np.zeros((len(keep), len(keep)))
+    covariance[np.ix_(keep, keep)] = rescale_covariance(stable, np.sqrt(variance))
 
-    for origin in origins:
-        i = int(panel.dates.searchsorted(origin.to_datetime64()))
-        if i < 2:
-            raise ValueError(f"need at least three observations at {origin.date()}")
-        if i < split:
-            exposures, factor_returns, residuals = early.exposures[i], early.factor_returns, early.residuals
-        else:
-            exposures, factor_returns, residuals = later.exposures[i - start], factors, active_residuals
-        factor_covariance = estimate_factor_covariance(factor_returns[:i], eigenfactor_adjustment=False)
-        specific_variances = estimate_specific_variance(residuals[:i])
-        covariance = compute_asset_covariance(exposures, factor_covariance, specific_variances)
-        yield covariance if i < split else restore_delisted_asset(covariance, assets, frozen)
+    # Freeze exited names at their last pre-exit forecast. Never fit to padded returns.
+    live = active_mask(residuals.index[-1:], residuals.columns).iloc[0].to_numpy()
+    specific = np.empty(len(live))
+    specific[live] = estimate_dynamic_variance(residuals.iloc[:, live].to_numpy()).forecast_variance
+    for j in np.flatnonzero(~live):
+        cutoff = DEFAULT_DELISTINGS[residuals.columns[j]]
+        past = residuals.loc[residuals.index < cutoff].iloc[:, [j]]
+        specific[j] = estimate_dynamic_variance(past.to_numpy()).forecast_variance.item()
+    return covariance, specific
+
+
+def factor_covariances(panel, origins):
+    """Fit the fixed pool on each surviving cross-section, retaining pre-exit history."""
+    dates = pd.DatetimeIndex(panel.dates)
+    active = active_mask(dates, panel.asset_ids)
+    factors = []
+    residuals = pd.DataFrame(np.nan, index=dates[1:], columns=panel.asset_ids)
+    for i, date in enumerate(dates[1:], 1):
+        live = active.loc[date].to_numpy()
+        rows = slice(i - 1, i + 1)
+        result = fit_factor_model(replace(
+            panel, dates=panel.dates[rows], asset_ids=panel.asset_ids[live],
+            returns=panel.returns[rows, live], market_caps=panel.market_caps[rows, live],
+            style_values=panel.style_values[rows, live],
+            industry_membership=panel.industry_membership[rows, live],
+        ))
+        factors.append(result.factor_returns[0])
+        residuals.iloc[i - 1, live] = result.residuals[0]
+        if date in origins:
+            covariance, specific = default_components(np.asarray(factors), residuals.iloc[:i])
+            exposure = np.zeros((len(live), len(covariance)))
+            exposure[live] = result.exposures[-1]
+            yield compute_asset_covariance(exposure, covariance, specific)

@@ -6,15 +6,13 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from risk_model.factor_model import factor_holdings
 from risk_model.integration import compute_asset_covariance
-from risk_model.stable_risk import estimate_factor_covariance
 
 from ..shared.descriptors import descriptor_fields
 from ..shared.market_data import monthly_panel, monthly_risk_free
 from ..shared.tradability import DELISTED_ASSET, DELISTED_FROM
 from .risk import write_covariances
-from .styles import STYLE_FIELD_NAMES, build_styles
+from .styles import STYLE_FIELD_NAMES, build_styles, default_components
 
 
 @dataclass
@@ -23,6 +21,28 @@ class BroadHistory:
     residuals: pd.DataFrame
     exposures: np.ndarray
     coverage: pd.DataFrame
+
+
+def _factor_holdings(exposures, caps, dummies):
+    """Constrained WLS portfolios for one cross-section with supplied exposures."""
+    factors = exposures.shape[1]
+    industries = dummies.shape[1]
+    style_count = factors - industries - 1
+    shares = (caps / caps.sum()) @ dummies
+    constraint = np.zeros((factors, factors - 1))
+    constraint[:industries, :industries] = np.eye(industries)
+    constraint[industries, 1:industries] = -shares[:-1] / shares[-1]
+    constraint[industries + 1:, industries:] = np.eye(style_count)
+    weights = np.sqrt(caps)
+    weights /= weights.sum()
+    root_weights = np.sqrt(weights)
+    design = root_weights[:, None] * (exposures @ constraint)
+    left, singular, right = np.linalg.svd(design, full_matrices=False)
+    cutoff = np.finfo(float).eps * max(design.shape) * singular[0]
+    if len(singular) != factors - 1 or np.any(singular <= cutoff):
+        raise ValueError("constrained design is rank deficient")
+    inverse_design = (right.T / singular) @ left.T
+    return (constraint @ inverse_design) * root_weights
 
 
 def estimate_history(returns, caps, styles, fixed_assets, specific_start, *, max_names: int = 800) -> BroadHistory:
@@ -72,7 +92,7 @@ def estimate_history(returns, caps, styles, fixed_assets, specific_start, *, max
             raise ValueError(f"{realized:%Y-%m}: only {len(fit)} realized assets for WLS")
         dummies = np.ones((len(fit), 1))
         design = np.column_stack([np.ones(len(fit)), dummies, (raw[fit] - center) / scale])
-        factor = factor_holdings(design, caps[i, fit], dummies) @ values[i + 1, fit]
+        factor = _factor_holdings(design, caps[i, fit], dummies) @ values[i + 1, fit]
         factors.append(factor)
         residual = values[i + 1, positions] - fixed_exposure @ factor
         if realized >= DELISTED_FROM and DELISTED_ASSET in fixed_assets:
@@ -114,14 +134,14 @@ def forecast_components(history: BroadHistory, origins):
     dates = pd.DatetimeIndex(history.coverage["Formation"])
     for origin in origins:
         i = dates.get_loc(origin)
-        available_factors = history.factors.loc[:origin]
-        available_residuals = history.residuals.loc[:origin]
-        factor_covariance = estimate_factor_covariance(
-            available_factors.to_numpy(), eigenfactor_adjustment=False)
-        specific = available_residuals.var(ddof=1).to_numpy()
+        factors = history.factors.loc[:origin].to_numpy()
+        residuals = history.residuals.loc[:origin]
+        # The broad factor history starts before the fixed pool's residual history.
+        start = residuals.first_valid_index()
+        factor_covariance, specific = default_components(factors, residuals.loc[start:])
         exposure = history.exposures[i].copy()
-        if origin >= DELISTED_FROM and DELISTED_ASSET in available_residuals:
-            exposure[available_residuals.columns.get_loc(DELISTED_ASSET)] = 0.0
+        if origin >= DELISTED_FROM and DELISTED_ASSET in residuals:
+            exposure[residuals.columns.get_loc(DELISTED_ASSET)] = 0.0
         if not np.isfinite(specific).all() or (specific <= 0).any():
             raise ValueError(f"{origin:%Y-%m}: nonpositive or missing specific variance")
         yield exposure, factor_covariance, specific

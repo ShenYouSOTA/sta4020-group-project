@@ -77,6 +77,21 @@ def test_fitted_models_and_units(method, distribution):
     )
 
 
+@pytest.mark.parametrize("method", ["arch", "garch"])
+def test_student_t_short_history_with_one_large_shock(method):
+    series = np.random.default_rng(0).normal(0, 0.03, (36, 1))
+    series[0] = 0.0
+    series[21] = 0.4
+    result = estimate_dynamic_variance(series, method)
+
+    assert 2.05 <= result.degrees_of_freedom.item() <= 500
+    assert 0 < result.forecast_variance.item() < np.max(series ** 2)
+    percent = estimate_dynamic_variance(100 * series, method)
+    np.testing.assert_allclose(
+        percent.forecast_variance / 1e4, result.forecast_variance, rtol=2e-3
+    )
+
+
 def test_failed_fit_and_constant_series(monkeypatch):
     with pytest.raises(ValueError, match="positive"):
         estimate_dynamic_variance(np.ones((20, 1)))

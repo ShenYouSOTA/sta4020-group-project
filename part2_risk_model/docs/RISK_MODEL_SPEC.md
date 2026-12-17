@@ -257,6 +257,8 @@ Student-t uses $`z_t=\sqrt{(\nu-2)/\nu}\,u_t`$, $u_t\sim t_\nu$, $\nu>2$, and
 
 Here $\Gamma$ is the gamma function. Estimate $\nu$ with the other parameters. Use the same unit-variance scaling for simulation and Q-Q diagnostics; the density agrees with the [official arch reference](https://arch.readthedocs.io/en/stable/univariate/generated/generated/arch.univariate.StudentsT.loglikelihood.html). `distribution` selects the ARCH/GARCH likelihood; EWMA uses its variance recursion.
 
+For numerical stability, fit Student-t degrees of freedom in $[2.05,500]$. Bound the ARCH/GARCH intercept between $10^{-8}$ and $10$ times the mean squared centered return. These internal bounds follow the [arch Student-t](https://arch.readthedocs.io/en/latest/_modules/arch/univariate/distribution.html#StudentsT.bounds) and [GARCH](https://arch.readthedocs.io/en/latest/_modules/arch/univariate/volatility.html#GARCH.bounds) implementations. They keep a fit near $\nu=2$ from inflating the variance to match the first observation.
+
 ### 6.2 Initialization and one-step forecasting
 
 **Initialization:** use the training sample variance (denominator $T-1$) as the first conditional variance and hold it fixed during optimization. Start recursion at the second observation. Include all $T$ observations in the likelihood and standardized residual output, including the first with its initialized variance.

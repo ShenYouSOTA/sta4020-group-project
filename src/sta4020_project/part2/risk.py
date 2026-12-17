@@ -77,7 +77,7 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=paths.root / "data")
     parser.add_argument("--output", type=Path, default=paths.covariance)
     parser.add_argument("--history-start", default="2013-01")
-    parser.add_argument("--method", choices=["sample", "ledoit-wolf", "factor", "broad-factor"], default="sample")
+    parser.add_argument("--method", choices=["sample", "ledoit-wolf", "factor", "broad-factor"], default="broad-factor")
     parser.add_argument("--descriptors", type=Path, help="optional extracted descriptors.pkl")
     parser.add_argument("--broad-start", default="2005-01")
     args = parser.parse_args(argv)

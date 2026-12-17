@@ -7,6 +7,35 @@ import pytest
 from sta4020_project.part2.risk import sample_covariances
 
 
+def test_default_risk_forecasts_preserve_industry_slot_and_freeze_exits():
+    pytest.importorskip("risk_model")
+    from risk_model.dynamic_risk import estimate_dynamic_variance
+    from risk_model.integration import rescale_covariance
+    from risk_model.stable_risk import estimate_factor_covariance
+    from sta4020_project.part2.styles import default_components
+
+    rng = np.random.default_rng(8)
+    dates = pd.date_range("2020-01", periods=44, freq="ME")
+    factors = rng.normal(0, .02, (44, 4))
+    factors[:, 1] = 0
+    residuals = pd.DataFrame(rng.normal(0, .03, (44, 2)), index=dates,
+                             columns=["active", "300330.SZ"])
+    residuals.loc["2023-05":, "300330.SZ"] = np.nan
+    covariance, specific = default_components(factors, residuals)
+
+    keep = [0, 2, 3]
+    returns = factors[:, keep]
+    variances = estimate_dynamic_variance(returns).forecast_variance
+    expected = rescale_covariance(estimate_factor_covariance(returns), np.sqrt(variances))
+    np.testing.assert_allclose(covariance[np.ix_(keep, keep)], expected)
+    np.testing.assert_array_equal(covariance[1], 0)
+    np.testing.assert_array_equal(covariance[:, 1], 0)
+    for i, asset in enumerate(residuals):
+        history = residuals[[asset]].dropna().to_numpy()
+        result = estimate_dynamic_variance(history)
+        np.testing.assert_allclose(specific[i], result.forecast_variance.item())
+
+
 def test_sample_covariance_freezes_delisted_risk():
     dates = pd.date_range("2023-02-01", periods=5, freq="ME")
     returns = pd.DataFrame({"300330.SZ": [.1, .2, -.3, .4, 0], "active": [.3, -.1, .2, .4, .5]},
